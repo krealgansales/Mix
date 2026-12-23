@@ -5,7 +5,7 @@
 <h1 align="center">Mix</h1>
 <p align="center">Per-app volume control that feels built into macOS.</p>
 <p align="center">
-  <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.2-Mac.zip"><strong>Download Mix 0.1.2 for Apple silicon</strong></a>
+  <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.3-Mac.zip"><strong>Download Mix 0.1.3 for Apple silicon</strong></a>
   · <a href="README.ru.md">По-русски</a> · <a href="#languages">🌐 52 guides</a>
 </p>
 
@@ -13,11 +13,17 @@ We set out to build the **most native-looking volume mixer for macOS**. Mix live
 
 Turn down a browser while listening to music, or mute a game without muting a call. Press **Control + Option + M** to open Mix from anywhere. You can set an app's level before it starts playing.
 
-**Requirements** · macOS 26 on Apple silicon. The interface is currently in Russian. This is an early build for stereo output.
+**Requirements** · macOS 26 on Apple silicon. This is an early build for stereo output.
+
+## New in 0.1.3
+
+Mix follows your Mac’s preferred languages at launch. All 52 guides now have a matching interface, including the system audio permission explanation. Serbian includes both Cyrillic and Latin, and Chinese includes both Simplified and Traditional. English is the fallback. After a language change, quit and reopen Mix. To use a different language just for Mix, go to **System Settings → General → Language & Region → Applications**.
+
+The focused slider now highlights its round thumb instead of outlining the entire track. Keyboard controls still work. To update, quit the previous version and replace Mix.app in Applications.
 
 ## Get started
 
-1. Unzip the [Mac download](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.2-Mac.zip), move **Mix.app** to Applications and open it. Close any previous version first.
+1. Unzip the [Mac download](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.3-Mac.zip), move **Mix.app** to Applications and open it. Close any previous version first.
 2. Click the three sliders in the menu bar or press **⌃⌥M**. Mix has no Dock icon.
 3. Start playing audio. Drag an app's slider and allow system audio access when macOS asks. Restart Mix if prompted.
 
@@ -28,12 +34,12 @@ The download is ad hoc signed and has not been notarized by Apple. macOS may blo
 | Control | Action |
 | --- | --- |
 | Top slider | Adjust the current output device when it supports software volume |
-| Все / Со звуком | Show open apps or only those with active output streams |
+| All / Playing | Show open apps or only those with active output streams |
 | Speaker button | Mute an app and restore its previous volume |
 | Left / right arrow | Adjust the focused slider by five percentage points |
 | … | Remember or reset app levels, reposition the icon, open settings or quit |
 
-If the icon is hidden behind the camera housing, use **⌃⌥M** or reopen Mix in Spotlight, then choose **… → Переместить значок ближе к часам**.
+If the icon is hidden behind the camera housing, use **⌃⌥M** or reopen Mix in Spotlight, then choose **… → Move icon closer to clock**.
 
 ## How it works
 
@@ -51,7 +57,7 @@ bash build.sh
 open build/Mix.app
 ```
 
-The build uses Swift, Clang and system frameworks. The tests cover the audio buffer math, mute restoration, app grouping and routing decisions. Testing permissions and hardware playback requires an interactive Mac session.
+The build uses Swift, Clang and system frameworks. The tests cover the audio buffer math, mute restoration, app grouping, routing decisions, language selection and localized strings. Testing permissions and hardware playback requires an interactive Mac session.
 
 ## Limitations
 
@@ -64,7 +70,7 @@ When reporting a problem, include your macOS version, output device, the affecte
 
 ## Languages
 
-Choose your setup guide. The app menus are in Russian, so each quick start includes the original button labels.
+Choose your setup guide. The interface uses the same labels as the guide for your language.
 
 | [English](README.md) | [Русский](README.ru.md) | [العربية](docs/ar.md) | [Azərbaycanca](docs/az.md) |
 | --- | --- | --- | --- |

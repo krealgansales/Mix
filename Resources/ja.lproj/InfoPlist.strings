@@ -1,0 +1,1 @@
+"NSAudioCaptureUsageDescription" = "アプリごとに音量を調整するため、Mixはシステムオーディオへのアクセスを必要とします。音声はMac上で処理され、保存されません。";

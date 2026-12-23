@@ -130,7 +130,7 @@ final class Mixer: ObservableObject {
                     let url = client?.bundleURL ?? workspace.urlForApplication(withBundleIdentifier: bundle)
                     let label = client?.localizedName ?? (url == nil ? bundle.split(separator:".").last.map(String.init) : nil)
                     guard url != nil || client?.activationPolicy == .regular || !bundle.hasPrefix("com.apple.") else { continue }
-                    rows[fallback] = row(fallback, client, url, label ?? (url == nil ? "Процесс \(p.pid)" : nil))
+                    rows[fallback] = row(fallback, client, url, label ?? (url == nil ? "PID \(p.pid)" : nil))
                 }
                 key = fallback
                 liveHelpers[fallback] = rows[fallback]

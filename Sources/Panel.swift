@@ -26,7 +26,7 @@ struct VolumeBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(.primary.opacity(0.13)).frame(height:height)
                 Capsule().fill(Color.accentColor).frame(width: x + dot/2, height:height)
-                Circle().fill(.white).overlay(Circle().strokeBorder(.black.opacity(0.12),lineWidth:0.6))
+                Circle().fill(.white).overlay(Circle().strokeBorder(focused ? Color.accentColor.opacity(0.8) : Color.black.opacity(0.12),lineWidth:focused ? 1.25 : 0.6))
                     .shadow(color:.black.opacity(0.24),radius:1.6,y:0.7)
                     .frame(width:dot,height:dot)
                     .scaleEffect(held ? 1.18 : hovering ? 1.07 : 1)
@@ -42,14 +42,17 @@ struct VolumeBar: View {
                 change(Float(min(1,max(0,(event.location.x - dot/2)/width))))
             }.onEnded { _ in held = false; tracking(false) })
         }
+        // Volume and arrow keys always increase towards the right.
+        .environment(\.layoutDirection, .leftToRight)
         .frame(height:large ? 24 : 20)
         .focusable()
+        .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.leftArrow) { change(max(0,level-0.05)); return .handled }
         .onKeyPress(.rightArrow) { change(min(1,level+0.05)); return .handled }
         .accessibilityElement(children:.ignore)
-        .accessibilityLabel("Громкость, " + name)
-        .accessibilityValue("\(Int((level*100).rounded()))%")
+        .accessibilityLabel(Message.volume.forSource(name))
+        .accessibilityValue(percent(level))
         .accessibilityAdjustableAction { direction in
             change(min(1,max(0,level + (direction == .increment ? 0.05 : -0.05))))
         }
@@ -90,21 +93,21 @@ struct ChannelView: View {
                 .opacity(silent ? 0.58 : 1)
             VStack(spacing:1) {
                 HStack(spacing:5) {
-                    Text(c.name).font(.system(size:13,weight:.medium)).lineLimit(1).truncationMode(.tail)
+                    Text(c.name).help(c.name).font(.system(size:13,weight:.medium)).lineLimit(1).truncationMode(.tail)
                     if let error = model.errors[c.id] {
                         Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange).help(error)
                     } else if c.active && !silent {
                         Image(systemName:"waveform").font(.system(size:11,weight:.semibold)).foregroundStyle(.tint)
-                            .help("Активный аудиопоток")
+                            .help(Message.playing.text)
                     }
                     Spacer(minLength:4)
-                    Text("\(Int((c.level.effective*100).rounded()))%")
+                    Text(percent(c.level.effective))
                         .monospacedDigit().font(.system(size:12)).foregroundStyle(.secondary)
                 }
                 VolumeBar(name:c.name,level:c.level.effective,
                           change:{ model.edit(c.id,$0) },tracking:{ model.track($0 ? c.id : nil) })
             }
-            RoundButton(icon:volumeIcon(c.level.effective),hint:(silent ? "Включить " : "Выключить ") + c.name, on:silent) {
+            RoundButton(icon:volumeIcon(c.level.effective),hint:(silent ? Message.unmute : Message.mute).forSource(c.name), on:silent) {
                 model.edit(c.id)
             }
         }
@@ -112,8 +115,8 @@ struct ChannelView: View {
         .background(.primary.opacity(hover ? 0.06 : 0), in:RoundedRectangle(cornerRadius:14))
         .onHover { hover = $0 }
         .contextMenu {
-            Button(silent ? "Включить звук" : "Выключить звук") { model.edit(c.id) }
-            Button("Вернуть 100%") { model.edit(c.id,1) }
+            Button(silent ? Message.unmute.text : Message.mute.text) { model.edit(c.id) }
+            Button(Message.reset.text) { model.edit(c.id,1) }
         }
     }
 }
@@ -121,6 +124,19 @@ struct ChannelView: View {
 struct Panel: View {
     @ObservedObject var model: Mixer
     let shortcutEnabled: Bool
+    private var sectionTitle: some View {
+        Text(Message.apps.text).font(.system(size:13,weight:.semibold))
+    }
+    private var filter: some View {
+        Picker(Message.apps.text, selection:$model.onlyActive) {
+            Text(Message.all.text).tag(false)
+            Text(Message.playing.text).tag(true)
+        }.pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+    }
+    @ViewBuilder private var recoveryButtons: some View {
+        Button(Message.permission.text + "…") { settings("com.apple.preference.security?Privacy_ScreenCapture") }
+        Button(Message.retry.text) { model.apply(retry:true) }
+    }
     private func settings(_ page: String) {
         if let url = URL(string:"x-apple.systempreferences:" + page) { NSWorkspace.shared.open(url) }
     }
@@ -134,55 +150,55 @@ struct Panel: View {
                 Text("Mix").font(.system(size:20,weight:.semibold))
                 Spacer()
                 Menu {
-                    Text(shortcutEnabled ? "Открыть Mix    ⌃⌥M" : "Сочетание ⌃⌥M занято")
-                    Button("Переместить значок ближе к часам") { (NSApp.delegate as? AppDelegate)?.moveRight() }
+                    Text((shortcutEnabled ? Message.open.text : Message.busy.text) + "    \u{2066}⌃⌥M\u{2069}")
+                    Button(Message.move.text) { (NSApp.delegate as? AppDelegate)?.moveRight() }
                     Divider()
-                    Toggle("Запоминать громкость",isOn:$model.remember)
-                    Button("Сбросить уровни приложений") { model.reset() }.disabled(!model.hasLevels)
+                    Toggle(Message.remember.text,isOn:$model.remember)
+                    Button(Message.resetAll.text) { model.reset() }.disabled(!model.hasLevels)
                     Divider()
-                    Button("Настройки звука…") { settings("com.apple.Sound-Settings.extension") }
-                    Button("Доступ к аудио…") { settings("com.apple.preference.security?Privacy_ScreenCapture") }
+                    Button(Message.sound.text + "…") { settings("com.apple.Sound-Settings.extension") }
+                    Button(Message.permission.text + "…") { settings("com.apple.preference.security?Privacy_ScreenCapture") }
                     Divider()
-                    Button("Выйти из Mix") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                    Button(Message.quit.text) { NSApp.terminate(nil) }.keyboardShortcut("q")
                 } label: {
                     Image(systemName:"ellipsis").font(.system(size:16,weight:.bold)).frame(width:30,height:30)
                         .background(.primary.opacity(0.07),in:Circle()).contentShape(Circle())
-                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Настройки и выход")
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help(Message.options.text)
             }.padding(.horizontal,7).padding(.bottom,12)
             VStack(spacing:6) {
                 HStack(spacing:8) {
                     Image(systemName:device.symbol).font(.system(size:16,weight:.medium)).foregroundStyle(.tint)
-                    Text(device.name).font(.system(size:13,weight:.semibold)).lineLimit(1)
+                    Text(device.name).help(device.name).font(.system(size:13,weight:.semibold)).lineLimit(1)
                     Spacer(minLength:0)
                     if device.volume != nil {
-                        Text("\(Int((master*100).rounded()))%").font(.system(size:13,weight:.medium)).monospacedDigit()
+                        Text(percent(master)).font(.system(size:13,weight:.medium)).monospacedDigit()
                     }
                 }
                 if device.volume != nil {
                     HStack(spacing:7) {
-                        RoundButton(icon: volumeIcon(master),hint:master == 0 ? "Включить звук Mac" : "Выключить звук Mac",on:master == 0) { model.toggleMaster() }
+                        RoundButton(icon: volumeIcon(master),hint:(master == 0 ? Message.unmute : Message.mute).forSource("Mac"),on:master == 0) { model.toggleMaster() }
                         VolumeBar(name:device.name,level:master,large:true,change:{model.master($0)},tracking:{model.track($0 ? "master" : nil)})
                     }
                 } else {
-                    Button("Настройки звука…") { settings("com.apple.Sound-Settings.extension") }.buttonStyle(.link)
+                    Button(Message.sound.text + "…") { settings("com.apple.Sound-Settings.extension") }.buttonStyle(.link)
                         .frame(maxWidth:.infinity,alignment:.leading)
                 }
             }.padding(.horizontal,15).padding(.vertical,12)
             .glassEffect(.regular,in: .rect(cornerRadius:20))
-            HStack {
-                Text("Приложения").font(.system(size:13,weight:.semibold))
-                Spacer()
-                Picker("Список", selection:$model.onlyActive) {
-                    Text("Все").tag(false)
-                    Text("Со звуком").tag(true)
-                }.pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    sectionTitle.fixedSize()
+                    Spacer()
+                    filter
+                }
+                VStack(alignment:.leading, spacing:6) { sectionTitle; filter }
             }.padding(.horizontal,8).padding(.top,17).padding(.bottom,7)
             if list.isEmpty {
                 VStack(spacing:6) {
                     Image(systemName:"waveform").font(.system(size:24))
-                    Text(model.onlyActive ? "Сейчас тихо" : "Нет открытых приложений").font(.headline)
-                    Text("Запусти музыку или видео").font(.callout).foregroundStyle(.secondary)
-                }.frame(height:114)
+                    Text(model.onlyActive ? Message.quiet.text : Message.empty.text).font(.headline)
+                    Text(Message.play.text).font(.callout).foregroundStyle(.secondary)
+                }.multilineTextAlignment(.center).fixedSize(horizontal:false, vertical:true).frame(minHeight:114)
             } else {
                 ScrollView {
                     VStack(spacing:0) {
@@ -194,10 +210,9 @@ struct Panel: View {
             if let error = model.errors.values.first {
                 VStack(alignment:.leading,spacing:6) {
                     Text(error).font(.callout).fixedSize(horizontal:false,vertical:true)
-                    HStack {
-                        Button("Доступ к аудио…") { settings("com.apple.preference.security?Privacy_ScreenCapture") }
-                        Spacer()
-                        Button("Повторить") { model.apply(retry:true) }
+                    ViewThatFits(in:.horizontal) {
+                        HStack { recoveryButtons }.fixedSize()
+                        VStack(alignment:.leading) { recoveryButtons }
                     }.controlSize(.small)
                 }.padding(10).background(.orange.opacity(0.12), in:RoundedRectangle(cornerRadius:12)).padding(.top,6)
             }

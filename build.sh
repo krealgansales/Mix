@@ -10,6 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 cache="${SWIFT_MODULECACHE_PATH:-$tmp/cache}"
 app="$dest/Mix.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$tmp/AppIcon.iconset"
+cp -R Resources/*.lproj "$app/Contents/Resources/"
 cp Resources/Info.plist "$app/Contents/"
 clang -target "$target" -std=c11 -O3 -Wall -Werror -c Sources/Render.c -o "$tmp/Render.o"
 swiftc -module-cache-path "$cache" -target "$target" -O -whole-module-optimization -import-objc-header Sources/Render.h Sources/*.swift "$tmp/Render.o" -o "$app/Contents/MacOS/Mix"

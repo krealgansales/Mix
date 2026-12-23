@@ -1,0 +1,1 @@
+"NSAudioCaptureUsageDescription" = "Mix behöver åtkomst till systemljud för att justera volymen för varje app. Ljudet bearbetas på datorn och sparas inte.";

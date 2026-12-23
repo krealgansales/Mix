@@ -2,20 +2,20 @@
 
 # Mix · Bahasa Melayu
 
-**[↓ Muat turun Mix 0.1.2](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.2-Mac.zip)** · macOS 26 · Apple silicon · [SHA-256](../downloads/SHA256SUMS)
+**[↓ Muat turun Mix 0.1.3](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.3-Mac.zip)** · macOS 26 · Apple silicon · [SHA-256](../downloads/SHA256SUMS)
 
 1. Ekstrak fail ZIP, pindahkan **Mix.app** ke folder Aplikasi dan buka aplikasi itu.
 2. Mainkan muzik dan tekan **⌃⌥M**. Laraskan peluncur aplikasi yang dikehendaki. Benarkan akses kepada audio sistem apabila diminta oleh macOS.
 
 **⌃⌥M** = <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>M</kbd>
 
-## Antara muka dalam bahasa Rusia
+## Aplikasi
 
 | Mix | Bahasa Melayu |
 | --- | --- |
-| Все | Semua aplikasi |
-| Со звуком | Audio aktif |
-| … → Выйти из Mix | Keluar |
+| Semua | Semua aplikasi |
+| Bersuara | Audio aktif |
+| … → Keluar daripada Mix | Keluar |
 
 Jika bunyi hilang, kembalikan kelantangan kepada 100% atau tutup Mix.
 

@@ -49,7 +49,7 @@ enum HAL {
 
 struct Speaker: Equatable {
     let id: ID
-    var name = "Нет устройства вывода"
+    var name = Message.noDevice.text
     var volumeKey: UInt32?
     var volume: Float?
     var muted: Bool?
@@ -57,7 +57,7 @@ struct Speaker: Equatable {
     init(_ device: ID = HAL.device) {
         id = device
         guard id != 0 else { return }
-        name = HAL.string(id, kAudioObjectPropertyName) ?? "Аудиовыход"
+        name = HAL.string(id, kAudioObjectPropertyName) ?? Message.output.text
         let lower = name.lowercased()
         if lower.contains("airpods") { symbol = lower.contains("pro") ? "airpodspro" : "airpods" }
         else if lower.contains("macbook") { symbol = "laptopcomputer" }
@@ -130,13 +130,13 @@ final class Pipe {
         }
         guard !route.ids.isEmpty, route.device != 0, HAL.device == route.device,
               let uid = HAL.string(route.device, kAudioDevicePropertyDeviceUID) else {
-            throw AudioFailure("Устройство вывода изменилось")
+            throw AudioFailure(Message.changed.text)
         }
         let desc = CATapDescription(stereoMixdownOfProcesses: route.ids)
         desc.name = "Mix"
         desc.isPrivate = true
         desc.muteBehavior = .mutedWhenTapped
-        try check(AudioHardwareCreateProcessTap(desc, &tap), "Нет доступа к звуку")
+        try check(AudioHardwareCreateProcessTap(desc, &tap), Message.access.text)
         let config: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Mix",
             kAudioAggregateDeviceUIDKey: "app.mix.route." + UUID().uuidString,
@@ -147,7 +147,7 @@ final class Pipe {
             kAudioAggregateDeviceTapAutoStartKey: false,
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: desc.uuid.uuidString, kAudioSubTapDriftCompensationKey: true] as [String:Any]]
         ]
-        try check(AudioHardwareCreateAggregateDevice(config as CFDictionary, &aggregate), "Ошибка аудиовыхода")
+        try check(AudioHardwareCreateAggregateDevice(config as CFDictionary, &aggregate), Message.failed.text)
         func format(_ stream: ID) -> AudioStreamBasicDescription? {
             guard let f = HAL.read(stream, kAudioStreamPropertyVirtualFormat, AudioStreamBasicDescription()),
                   f.mFormatID == kAudioFormatLinearPCM, f.mBitsPerChannel == 32,
@@ -165,13 +165,13 @@ final class Pipe {
         guard sources.count == 1, let src = format(sources[0]), src.mChannelsPerFrame == 2,
               let first = targets.first, let dst = format(first), dst.mChannelsPerFrame > 0,
               src.mSampleRate == dst.mSampleRate else {
-            throw AudioFailure("Выбери стереовыход в настройках звука")
+            throw AudioFailure(Message.stereo.text)
         }
-        guard let ptr = GainCreate(route.level) else { throw AudioFailure("Недостаточно памяти") }
+        guard let ptr = GainCreate(route.level) else { throw AudioFailure(Message.memory.text) }
         state = ptr
-        try check(GainAttach(aggregate, ptr, &proc), "Не удалось подключить микшер")
-        guard let proc else { throw AudioFailure("Нет аудиопотока") }
-        try check(AudioDeviceStart(aggregate, proc), "Нет доступа к аудиопотоку")
+        try check(GainAttach(aggregate, ptr, &proc), Message.failed.text)
+        guard let proc else { throw AudioFailure(Message.stream.text) }
+        try check(AudioDeviceStart(aggregate, proc), Message.stream.text)
         started = true
         startedAt = ProcessInfo.processInfo.systemUptime
     }
@@ -212,7 +212,7 @@ final class Router {
                     pipes.removeValue(forKey: key)?.stop()
                 } else if !pipe.valid {
                     pipes.removeValue(forKey: key)?.stop()
-                    failed[key] = "Неподдерживаемый формат аудио"
+                    failed[key] = Message.format.text
                 }
             }
             for (key, route) in routes where failed[key] == nil {

@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleName</key><string>Mix</string>
 <key>CFBundleDisplayName</key><string>Mix</string>
 <key>CFBundleIdentifier</key><string>app.imixing.macos</string>
 <key>CFBundleExecutable</key><string>Mix</string>
-<key>CFBundleShortVersionString</key><string>0.1.2</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>0.1.3</string>
+<key>CFBundleVersion</key><string>4</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSAudioCaptureUsageDescription</key><string>Mix нужен доступ к звуку приложений для раздельной регулировки громкости. Обработка идёт на Mac без сохранения записей.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Mix needs system audio access to adjust each app’s volume. Audio stays on your Mac and is never saved.</string>
 </dict></plist>

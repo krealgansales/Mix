@@ -2,20 +2,20 @@
 
 # Mix · Kiswahili
 
-**[↓ Pakua Mix 0.1.2](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.2-Mac.zip)** · macOS 26 · Apple silicon · [SHA-256](../downloads/SHA256SUMS)
+**[↓ Pakua Mix 0.1.3](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.3-Mac.zip)** · macOS 26 · Apple silicon · [SHA-256](../downloads/SHA256SUMS)
 
 1. Fungua faili ya ZIP, hamisha **Mix.app** hadi kwenye folda ya Applications kisha uifungue.
 2. Cheza muziki na ubonyeze **⌃⌥M**. Sogeza kitelezi cha sauti cha programu unayotaka. Ruhusu ufikiaji wa sauti ya mfumo macOS inapoomba.
 
 **⌃⌥M** = <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>M</kbd>
 
-## Menyu ziko kwa Kirusi
+## Programu
 
 | Mix | Kiswahili |
 | --- | --- |
-| Все | Programu zote |
-| Со звуком | Programu zilizo na sauti inayotumika |
-| … → Выйти из Mix | Ondoka |
+| Zote | Programu zote |
+| Zenye sauti | Programu zilizo na sauti inayotumika |
+| … → Funga Mix | Ondoka |
 
 Ikiwa sauti itapotea, rudisha kitelezi hadi 100% au funga Mix.
 
