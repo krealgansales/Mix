@@ -6,7 +6,7 @@
 <p align="center">Per-app volume control that feels built into macOS.</p>
 <p align="center">
   <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.2-Mac.zip"><strong>Download Mix 0.1.2 for Apple silicon</strong></a>
-  · <a href="README.ru.md">По-русски</a>
+  · <a href="README.ru.md">По-русски</a> · <a href="#languages">🌐 52 guides</a>
 </p>
 
 We set out to build the **most native-looking volume mixer for macOS**. Mix lives in the menu bar, with a Liquid Glass panel, familiar app icons and one slider per app. No Dock icon, accounts or extra drivers.
@@ -61,3 +61,22 @@ The build uses Swift, Clang and system frameworks. The tests cover the audio buf
 - If an app goes silent unexpectedly, return its slider to 100% or quit Mix and check system audio permissions.
 
 When reporting a problem, include your macOS version, output device, the affected app and steps to reproduce it. Please leave private recordings out of reports.
+
+## Languages
+
+Choose your setup guide. The app menus are in Russian, so each quick start includes the original button labels.
+
+| [English](README.md) | [Русский](README.ru.md) | [العربية](docs/ar.md) | [Azərbaycanca](docs/az.md) |
+| --- | --- | --- | --- |
+| [Беларуская](docs/be.md) | [Български](docs/bg.md) | [বাংলা](docs/bn.md) | [Català](docs/ca.md) |
+| [Čeština](docs/cs.md) | [Dansk](docs/da.md) | [Deutsch](docs/de.md) | [Ελληνικά](docs/el.md) |
+| [Español](docs/es.md) | [Eesti](docs/et.md) | [فارسی](docs/fa.md) | [Suomi](docs/fi.md) |
+| [Filipino](docs/fil.md) | [Français](docs/fr.md) | [עברית](docs/he.md) | [हिन्दी](docs/hi.md) |
+| [Hrvatski](docs/hr.md) | [Magyar](docs/hu.md) | [Հայերեն](docs/hy.md) | [Bahasa Indonesia](docs/id.md) |
+| [Italiano](docs/it.md) | [日本語](docs/ja.md) | [ქართული](docs/ka.md) | [Қазақша](docs/kk.md) |
+| [한국어](docs/ko.md) | [Lietuvių](docs/lt.md) | [Latviešu](docs/lv.md) | [Македонски](docs/mk.md) |
+| [Bahasa Melayu](docs/ms.md) | [Norsk bokmål](docs/nb.md) | [Nederlands](docs/nl.md) | [Polski](docs/pl.md) |
+| [Português](docs/pt.md) | [Română](docs/ro.md) | [Slovenčina](docs/sk.md) | [Slovenščina](docs/sl.md) |
+| [Shqip](docs/sq.md) | [Srpski](docs/sr.md) | [Svenska](docs/sv.md) | [Kiswahili](docs/sw.md) |
+| [ไทย](docs/th.md) | [Türkçe](docs/tr.md) | [Українська](docs/uk.md) | [اردو](docs/ur.md) |
+| [O‘zbekcha](docs/uz.md) | [Tiếng Việt](docs/vi.md) | [简体中文](docs/zh-Hans.md) | [繁體中文](docs/zh-Hant.md) |
