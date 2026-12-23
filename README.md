@@ -8,12 +8,20 @@
   <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.3-Mac.zip"><strong>Download Mix 0.1.3 for Apple silicon</strong></a>
   · <a href="README.ru.md">По-русски</a> · <a href="#languages">🌐 52 guides</a>
 </p>
+<p align="center">Free · macOS 26 · Apple silicon</p>
+
+<p align="center">
+  <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/media/Mix-10s.mp4"><img src="media/Mix.gif" width="768" alt="Mix lowers Safari and mutes Telegram while Music stays at 76%."></a>
+</p>
+<p align="center">
+  10 seconds with sound · <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/media/Mix-10s.mp4">Landscape</a> · <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/media/Mix-10s-Vertical.mp4">Portrait</a>
+</p>
 
 We set out to build the **most native-looking volume mixer for macOS**. Mix lives in the menu bar, with a Liquid Glass panel, familiar app icons and one slider per app. No Dock icon, accounts or extra drivers.
 
 Turn down a browser while listening to music, or mute a game without muting a call. Press **Control + Option + M** to open Mix from anywhere. You can set an app's level before it starts playing.
 
-**Requirements** · macOS 26 on Apple silicon. This is an early build for stereo output.
+This early build supports stereo output. The download is ad hoc signed and has not been notarized by Apple. [See installation notes](#get-started).
 
 ## New in 0.1.3
 

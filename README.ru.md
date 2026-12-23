@@ -1,6 +1,13 @@
 # Mix 0.1.3
 [Скачать Mix для Apple Silicon](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.3-Mac.zip) · [English](README.md) · [Все инструкции](README.md#languages)
+<p align="center">Бесплатно · macOS 26 · Apple silicon</p>
 
+<p align="center">
+  <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/media/Mix-10s.mp4"><img src="media/Mix.gif" width="768" alt="Mix приглушает Safari и выключает звук Telegram. Громкость музыки остаётся прежней."></a>
+</p>
+<p align="center">
+  10 секунд со звуком · <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/media/Mix-10s.mp4">Горизонтальное видео</a> · <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/media/Mix-10s-Vertical.mp4">Вертикальное видео</a>
+</p>
 
 Мы хотели сделать самый нативный на вид микшер для macOS. Нажмите **⌃⌥M**, приглушите браузер и оставьте музыку на прежней громкости. Всё в одной панели Liquid Glass в строке меню.
 
