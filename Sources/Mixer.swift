@@ -6,6 +6,9 @@ struct Level: Codable, Equatable {
     var volume: Float = 1
     var muted = false
     var effective: Float { muted ? 0 : volume }
+    func stepped(up:Bool) -> Float {
+        min(100,max(0,(effective*100).rounded() + (up ? 5 : -5))) / 100
+    }
     mutating func set(_ value: Float) {
         volume = min(1, max(0, value))
         muted = false
@@ -67,6 +70,12 @@ final class Mixer: ObservableObject {
         }
     }
     var visible = false
+    var quickVisible = false
+    var listed: [Channel] { channels.filter { !onlyActive || $0.active } }
+    @Published var busyNumbers = [Int]()
+    @Published var quickEnabled = UserDefaults.standard.object(forKey:"quickEnabled") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(quickEnabled,forKey:"quickEnabled") }
+    }
     var hasLevels: Bool { !levels.isEmpty }
 
     init() {
@@ -79,7 +88,7 @@ final class Mixer: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.refreshCount += 1
-                if self.visible || (!self.levels.isEmpty && self.refreshCount % 3 == 0) || self.refreshCount % 15 == 0 { self.refresh() }
+                if self.visible || self.quickVisible || (!self.levels.isEmpty && self.refreshCount % 3 == 0) || self.refreshCount % 15 == 0 { self.refresh() }
             }
         }
         timer?.tolerance = 0.15
@@ -142,6 +151,7 @@ final class Mixer: ObservableObject {
         }
         sticky = liveHelpers
         let oldOrder = Dictionary(uniqueKeysWithValues: channels.enumerated().map { ($1.id, $0) })
+        let visible = self.visible || quickVisible
         let list = rows.values.sorted { a,b in
             if visible, let x = oldOrder[a.id], let y = oldOrder[b.id] { return x < y }
             if visible, oldOrder[a.id] != nil { return true }

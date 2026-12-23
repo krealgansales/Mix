@@ -2,12 +2,14 @@
 
 # Mix · 繁體中文
 
-**[↓ 下載 Mix 0.1.3](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.3-Mac.zip)** · macOS 26 · Apple silicon · [SHA-256](../downloads/SHA256SUMS)
+**[↓ 下載 Mix 0.1.6](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.6-Mac.zip)** · macOS 26 · Apple silicon · [SHA-256](../downloads/SHA256SUMS)
 
 1. 解壓縮 ZIP 檔，將 **Mix.app** 移到「應用程式」檔案夾並開啟。
 2. 播放音樂，按下 **⌃⌥M**，拖曳要調整的 App 音量滑桿。macOS 詢問時，請允許取用系統音訊。
 
 **⌃⌥M** = <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>M</kbd>
+
+**⌥** = <kbd>Option</kbd> · **⌥ + 1–9 / 0** → **⌥ + ↑ / ↓** (±5%)
 
 ## 應用程式
 

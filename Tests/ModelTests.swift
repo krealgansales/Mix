@@ -3,6 +3,13 @@ import AppKit
     static func main() throws {
         var a = Level()
         assert(a.effective == 1)
+        assert(a.stepped(up:true) == 1)
+        assert(a.stepped(up:false) == 0.95)
+        a.set(0.03)
+        assert(a.stepped(up:false) == 0)
+        assert(a.stepped(up:true) == 0.08)
+        a.toggle()
+        assert(a.stepped(up:true) == 0.05)
         a.set(0.35)
         a.toggle()
         assert(a.effective == 0)

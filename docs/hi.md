@@ -2,12 +2,14 @@
 
 # Mix · हिन्दी
 
-**[↓ डाउनलोड करें Mix 0.1.3](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.3-Mac.zip)** · macOS 26 · Apple silicon · [SHA-256](../downloads/SHA256SUMS)
+**[↓ डाउनलोड करें Mix 0.1.6](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.6-Mac.zip)** · macOS 26 · Apple silicon · [SHA-256](../downloads/SHA256SUMS)
 
 1. ZIP फ़ाइल खोलें, **Mix.app** को Applications फ़ोल्डर में ले जाएँ और चलाएँ।
 2. संगीत चलाएँ और **⌃⌥M** दबाएँ। जिस ऐप की आवाज़ बदलनी है उसका स्लाइडर खिसकाएँ। macOS के पूछने पर सिस्टम ऑडियो की अनुमति दें।
 
 **⌃⌥M** = <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>M</kbd>
+
+**⌥** = <kbd>Option</kbd> · **⌥ + 1–9 / 0** → **⌥ + ↑ / ↓** (±5%)
 
 ## ऐप
 

@@ -5,7 +5,7 @@
 <h1 align="center">Mix</h1>
 <p align="center">Per-app volume control that feels built into macOS.</p>
 <p align="center">
-  <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.3-Mac.zip"><strong>Download Mix 0.1.3 for Apple silicon</strong></a>
+  <a href="https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.6-Mac.zip"><strong>Download Mix 0.1.6 for Apple silicon</strong></a>
   · <a href="README.ru.md">По-русски</a> · <a href="#languages">🌐 52 guides</a>
 </p>
 <p align="center">Free · macOS 26 · Apple silicon</p>
@@ -23,7 +23,13 @@ Turn down a browser while listening to music, or mute a game without muting a ca
 
 This early build supports stereo output. The download is ad hoc signed and has not been notarized by Apple. [See installation notes](#get-started).
 
-## New in 0.1.3
+## Quick volume in 0.1.6
+
+Hold **Option (⌥)** and press **1–9** or **0** for the tenth app. A numbered list appears at the top right. Keep holding Option to switch apps with another digit and press **↑ / ↓** to adjust the highlighted app by 5 percentage points. Release Option to close the list.
+
+The shortcuts follow the current All or Playing filter. The regular menu stays unnumbered. If you use Option with digits to type special characters, turn off **Volume ⌥1–0 ↑↓** in the **…** menu.
+
+## Language and keyboard focus
 
 Mix follows your Mac’s preferred languages at launch. All 52 guides now have a matching interface, including the system audio permission explanation. Serbian includes both Cyrillic and Latin, and Chinese includes both Simplified and Traditional. English is the fallback. After a language change, quit and reopen Mix. To use a different language just for Mix, go to **System Settings → General → Language & Region → Applications**.
 
@@ -31,7 +37,7 @@ The focused slider now highlights its round thumb instead of outlining the entir
 
 ## Get started
 
-1. Unzip the [Mac download](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.3-Mac.zip), move **Mix.app** to Applications and open it. Close any previous version first.
+1. Unzip the [Mac download](https://github.com/krealgansales/Mix/raw/refs/heads/main/downloads/Mix-0.1.6-Mac.zip), move **Mix.app** to Applications and open it. Close any previous version first.
 2. Click the three sliders in the menu bar or press **⌃⌥M**. Mix has no Dock icon.
 3. Start playing audio. Drag an app's slider and allow system audio access when macOS asks. Restart Mix if prompted.
 

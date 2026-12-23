@@ -143,7 +143,7 @@ struct Panel: View {
     var body: some View {
         let device = model.devices
         let master = device.muted == true ? Float(0) : (device.volume ?? 1)
-        let list = model.channels.filter { !model.onlyActive || $0.active }
+        let list = model.listed
         VStack(spacing:0) {
             HStack(spacing:7) {
                 Image(nsImage: MixGlyph.template).renderingMode(.template).foregroundStyle(.primary).accessibilityHidden(true)
@@ -151,6 +151,12 @@ struct Panel: View {
                 Spacer()
                 Menu {
                     Text((shortcutEnabled ? Message.open.text : Message.busy.text) + "    \u{2066}⌃⌥M\u{2069}")
+                    Toggle(Message.volume.text + "    ⌥1–0  ↑↓", isOn:Binding(
+                        get:{ model.quickEnabled },
+                        set:{ (NSApp.delegate as? AppDelegate)?.setQuick($0) }))
+                    if !model.busyNumbers.isEmpty {
+                        Text(Message.busy.text + "  " + model.busyNumbers.map { "⌥" + String($0) }.joined(separator:" "))
+                    }
                     Button(Message.move.text) { (NSApp.delegate as? AppDelegate)?.moveRight() }
                     Divider()
                     Toggle(Message.remember.text,isOn:$model.remember)
