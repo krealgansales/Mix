@@ -1,0 +1,208 @@
+import SwiftUI
+import AppKit
+
+private func volumeIcon(_ value: Float) -> String {
+    if value == 0 { return "speaker.slash.fill" }
+    if value < 0.34 { return "speaker.wave.1.fill" }
+    if value < 0.67 { return "speaker.wave.2.fill" }
+    return "speaker.wave.3.fill"
+}
+
+struct VolumeBar: View {
+    let name: String
+    let level: Float
+    var large = false
+    let change: (Float) -> Void
+    let tracking: (Bool) -> Void
+    @State private var hovering = false
+    @State private var held = false
+    @FocusState private var focused: Bool
+    var body: some View {
+        GeometryReader { g in
+            let dot: CGFloat = large ? 17 : 14
+            let width = max(1, g.size.width - dot)
+            let x = width * CGFloat(level)
+            let height: CGFloat = large ? 8 : 5
+            ZStack(alignment: .leading) {
+                Capsule().fill(.primary.opacity(0.13)).frame(height:height)
+                Capsule().fill(Color.accentColor).frame(width: x + dot/2, height:height)
+                Circle().fill(.white).overlay(Circle().strokeBorder(.black.opacity(0.12),lineWidth:0.6))
+                    .shadow(color:.black.opacity(0.24),radius:1.6,y:0.7)
+                    .frame(width:dot,height:dot)
+                    .scaleEffect(held ? 1.18 : hovering ? 1.07 : 1)
+                    .animation(.snappy(duration: 0.16),value:held)
+                    .animation(.snappy(duration: 0.16),value:hovering)
+                    .offset(x:x)
+            }
+            .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .gesture(DragGesture(minimumDistance:0).onChanged { event in
+                if !held { held = true; tracking(true) }
+                change(Float(min(1,max(0,(event.location.x - dot/2)/width))))
+            }.onEnded { _ in held = false; tracking(false) })
+        }
+        .frame(height:large ? 24 : 20)
+        .focusable()
+        .focused($focused)
+        .onKeyPress(.leftArrow) { change(max(0,level-0.05)); return .handled }
+        .onKeyPress(.rightArrow) { change(min(1,level+0.05)); return .handled }
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel("Громкость, " + name)
+        .accessibilityValue("\(Int((level*100).rounded()))%")
+        .accessibilityAdjustableAction { direction in
+            change(min(1,max(0,level + (direction == .increment ? 0.05 : -0.05))))
+        }
+        .onDisappear { if held { held = false; tracking(false) } }
+    }
+}
+
+struct RoundButton: View {
+    let icon: String
+    let hint: String
+    var on = false
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action:action) {
+            Image(systemName:icon)
+                .font(.system(size:14,weight:.medium))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(on ? Color.accentColor : Color.primary.opacity(0.74))
+                .frame(width:30,height:30)
+                .background(on ? Color.accentColor.opacity(0.14) : Color.primary.opacity(hover ? 0.1 : 0), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain).help(hint).accessibilityLabel(hint)
+        .onHover { hover = $0 }
+    }
+}
+
+struct ChannelView: View {
+    @ObservedObject var model: Mixer
+    let channel: Channel
+    @State private var hover = false
+    var body: some View {
+        let c = channel
+        let silent = c.level.effective == 0
+        HStack(spacing:10) {
+            Image(nsImage:c.icon).resizable().interpolation(.high).frame(width:36,height:36)
+                .opacity(silent ? 0.58 : 1)
+            VStack(spacing:1) {
+                HStack(spacing:5) {
+                    Text(c.name).font(.system(size:13,weight:.medium)).lineLimit(1).truncationMode(.tail)
+                    if let error = model.errors[c.id] {
+                        Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange).help(error)
+                    } else if c.active && !silent {
+                        Image(systemName:"waveform").font(.system(size:11,weight:.semibold)).foregroundStyle(.tint)
+                            .help("Активный аудиопоток")
+                    }
+                    Spacer(minLength:4)
+                    Text("\(Int((c.level.effective*100).rounded()))%")
+                        .monospacedDigit().font(.system(size:12)).foregroundStyle(.secondary)
+                }
+                VolumeBar(name:c.name,level:c.level.effective,
+                          change:{ model.edit(c.id,$0) },tracking:{ model.track($0 ? c.id : nil) })
+            }
+            RoundButton(icon:volumeIcon(c.level.effective),hint:(silent ? "Включить " : "Выключить ") + c.name, on:silent) {
+                model.edit(c.id)
+            }
+        }
+        .padding(.horizontal,8).frame(height:58)
+        .background(.primary.opacity(hover ? 0.06 : 0), in:RoundedRectangle(cornerRadius:14))
+        .onHover { hover = $0 }
+        .contextMenu {
+            Button(silent ? "Включить звук" : "Выключить звук") { model.edit(c.id) }
+            Button("Вернуть 100%") { model.edit(c.id,1) }
+        }
+    }
+}
+
+struct Panel: View {
+    @ObservedObject var model: Mixer
+    let shortcutEnabled: Bool
+    private func settings(_ page: String) {
+        if let url = URL(string:"x-apple.systempreferences:" + page) { NSWorkspace.shared.open(url) }
+    }
+    var body: some View {
+        let device = model.devices
+        let master = device.muted == true ? Float(0) : (device.volume ?? 1)
+        let list = model.channels.filter { !model.onlyActive || $0.active }
+        VStack(spacing:0) {
+            HStack(spacing:7) {
+                Image(nsImage: MixGlyph.template).renderingMode(.template).foregroundStyle(.primary).accessibilityHidden(true)
+                Text("Mix").font(.system(size:20,weight:.semibold))
+                Spacer()
+                Menu {
+                    Text(shortcutEnabled ? "Открыть Mix    ⌃⌥M" : "Сочетание ⌃⌥M занято")
+                    Button("Переместить значок ближе к часам") { (NSApp.delegate as? AppDelegate)?.moveRight() }
+                    Divider()
+                    Toggle("Запоминать громкость",isOn:$model.remember)
+                    Button("Сбросить уровни приложений") { model.reset() }.disabled(!model.hasLevels)
+                    Divider()
+                    Button("Настройки звука…") { settings("com.apple.Sound-Settings.extension") }
+                    Button("Доступ к аудио…") { settings("com.apple.preference.security?Privacy_ScreenCapture") }
+                    Divider()
+                    Button("Выйти из Mix") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                } label: {
+                    Image(systemName:"ellipsis").font(.system(size:16,weight:.bold)).frame(width:30,height:30)
+                        .background(.primary.opacity(0.07),in:Circle()).contentShape(Circle())
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Настройки и выход")
+            }.padding(.horizontal,7).padding(.bottom,12)
+            VStack(spacing:6) {
+                HStack(spacing:8) {
+                    Image(systemName:device.symbol).font(.system(size:16,weight:.medium)).foregroundStyle(.tint)
+                    Text(device.name).font(.system(size:13,weight:.semibold)).lineLimit(1)
+                    Spacer(minLength:0)
+                    if device.volume != nil {
+                        Text("\(Int((master*100).rounded()))%").font(.system(size:13,weight:.medium)).monospacedDigit()
+                    }
+                }
+                if device.volume != nil {
+                    HStack(spacing:7) {
+                        RoundButton(icon: volumeIcon(master),hint:master == 0 ? "Включить звук Mac" : "Выключить звук Mac",on:master == 0) { model.toggleMaster() }
+                        VolumeBar(name:device.name,level:master,large:true,change:{model.master($0)},tracking:{model.track($0 ? "master" : nil)})
+                    }
+                } else {
+                    Button("Настройки звука…") { settings("com.apple.Sound-Settings.extension") }.buttonStyle(.link)
+                        .frame(maxWidth:.infinity,alignment:.leading)
+                }
+            }.padding(.horizontal,15).padding(.vertical,12)
+            .glassEffect(.regular,in: .rect(cornerRadius:20))
+            HStack {
+                Text("Приложения").font(.system(size:13,weight:.semibold))
+                Spacer()
+                Picker("Список", selection:$model.onlyActive) {
+                    Text("Все").tag(false)
+                    Text("Со звуком").tag(true)
+                }.pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+            }.padding(.horizontal,8).padding(.top,17).padding(.bottom,7)
+            if list.isEmpty {
+                VStack(spacing:6) {
+                    Image(systemName:"waveform").font(.system(size:24))
+                    Text(model.onlyActive ? "Сейчас тихо" : "Нет открытых приложений").font(.headline)
+                    Text("Запусти музыку или видео").font(.callout).foregroundStyle(.secondary)
+                }.frame(height:114)
+            } else {
+                ScrollView {
+                    VStack(spacing:0) {
+                        ForEach(list) { c in ChannelView(model:model, channel:c) }
+                    }
+                }.frame(height:CGFloat(min(5,list.count))*58)
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            if let error = model.errors.values.first {
+                VStack(alignment:.leading,spacing:6) {
+                    Text(error).font(.callout).fixedSize(horizontal:false,vertical:true)
+                    HStack {
+                        Button("Доступ к аудио…") { settings("com.apple.preference.security?Privacy_ScreenCapture") }
+                        Spacer()
+                        Button("Повторить") { model.apply(retry:true) }
+                    }.controlSize(.small)
+                }.padding(10).background(.orange.opacity(0.12), in:RoundedRectangle(cornerRadius:12)).padding(.top,6)
+            }
+        }
+        .padding(14).frame(width:350)
+        .fixedSize(horizontal:false, vertical:true)
+    }
+}

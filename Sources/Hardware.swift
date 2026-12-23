@@ -1,0 +1,276 @@
+import AppKit
+import AudioToolbox
+import CoreAudio
+
+typealias ID = AudioObjectID
+let system = ID(kAudioObjectSystemObject)
+let output = kAudioObjectPropertyScopeOutput
+let input = kAudioObjectPropertyScopeInput
+let global = kAudioObjectPropertyScopeGlobal
+
+enum HAL {
+    static func address(_ selector: UInt32, _ scope: UInt32 = global) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: 0)
+    }
+    static func read<T>(_ id: ID, _ key: UInt32, _ initial: T, _ scope: UInt32 = global) -> T? {
+        var addr = address(key, scope), value = initial
+        var size = UInt32(MemoryLayout<T>.size)
+        let result = withUnsafeMutablePointer(to: &value) {
+            AudioObjectGetPropertyData(id, &addr, 0, nil, &size, $0)
+        }
+        return result == noErr && size == MemoryLayout<T>.size ? value : nil
+    }
+    static func string(_ id: ID, _ key: UInt32) -> String? {
+        guard let raw = read(id, key, Optional<Unmanaged<CFString>>.none) else { return nil }
+        return raw?.takeRetainedValue() as String?
+    }
+    static func ids(_ id: ID, _ key: UInt32, _ scope: UInt32 = global) -> [ID] {
+        var addr = address(key, scope), bytes: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(id, &addr, 0, nil, &bytes) == noErr,
+              bytes > 0, bytes % 4 == 0 else { return [] }
+        var result = [ID](repeating: 0, count: Int(bytes/4))
+        let status = result.withUnsafeMutableBytes {
+            AudioObjectGetPropertyData(id, &addr, 0, nil, &bytes, $0.baseAddress!)
+        }
+        return status == noErr ? Array(result.prefix(Int(bytes/4))) : []
+    }
+    static func writable(_ id: ID, _ key: UInt32) -> Bool {
+        var addr = address(key, output), ok = DarwinBoolean(false)
+        return AudioObjectIsPropertySettable(id, &addr, &ok) == noErr && ok.boolValue
+    }
+    static func write<T>(_ id: ID, _ key: UInt32, _ value: T) -> Bool {
+        var addr = address(key, output)
+        return withUnsafePointer(to: value) {
+            AudioObjectSetPropertyData(id, &addr, 0, nil, UInt32(MemoryLayout<T>.size), $0) == noErr
+        }
+    }
+    static var device: ID { read(system, kAudioHardwarePropertyDefaultOutputDevice, ID(0)) ?? 0 }
+}
+
+struct Speaker: Equatable {
+    let id: ID
+    var name = "Нет устройства вывода"
+    var volumeKey: UInt32?
+    var volume: Float?
+    var muted: Bool?
+    var symbol = "speaker.wave.2.fill"
+    init(_ device: ID = HAL.device) {
+        id = device
+        guard id != 0 else { return }
+        name = HAL.string(id, kAudioObjectPropertyName) ?? "Аудиовыход"
+        let lower = name.lowercased()
+        if lower.contains("airpods") { symbol = lower.contains("pro") ? "airpodspro" : "airpods" }
+        else if lower.contains("macbook") { symbol = "laptopcomputer" }
+        else if lower.contains("headphone") || lower.contains("наушник") { symbol = "headphones" }
+        for key in [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyVolumeScalar] {
+            if HAL.writable(id, key), let v = HAL.read(id, key, Float(0), output), v.isFinite {
+                volumeKey = key
+                volume = min(1, max(0, v))
+                break
+            }
+        }
+        if HAL.writable(id, kAudioDevicePropertyMute), let m = HAL.read(id, kAudioDevicePropertyMute, UInt32(0), output) {
+            muted = m != 0
+        }
+    }
+}
+
+struct Playback: Equatable {
+    let pid: pid_t
+    let bundle: String
+    var processes: [ID]
+    var active: Bool
+    static func scan(device: ID, clients: [ID]) -> [Playback] {
+        var found = [Playback]()
+        for object in clients {
+            guard let pid = HAL.read(object, kAudioProcessPropertyPID, pid_t(0)),
+                  pid > 1, pid != getpid() else { continue }
+            let devices = HAL.ids(object, kAudioProcessPropertyDevices, output)
+            let playing = HAL.read(object, kAudioProcessPropertyIsRunningOutput, UInt32(0)) == 1
+            if !devices.isEmpty && !devices.contains(device) { continue }
+            if devices.isEmpty && !playing { continue }
+            let bundle = HAL.string(object, kAudioProcessPropertyBundleID) ?? ""
+            found.append(Playback(pid: pid, bundle: bundle, processes: [object], active: playing))
+        }
+        return found
+    }
+}
+
+struct Route: Equatable {
+    let ids: [ID]
+    let device: ID
+    let level: Float
+}
+
+struct AudioFailure: Error {
+    let message: String
+    init(_ message: String) { self.message = message }
+}
+
+final class Pipe {
+    let route: Route
+    private var tap: ID = 0
+    private var aggregate: ID = 0
+    private var proc: AudioDeviceIOProcID?
+    private var state: OpaquePointer?
+    private var started = false
+    private var startedAt = 0.0
+    init(_ route: Route) { self.route = route }
+
+    func set(_ level: Float) { if let state { GainSet(state, level) } }
+    var valid: Bool {
+        guard let state else { return false }
+        let status = GainStatus(state)
+        return status > 0 || (status == 0 && ProcessInfo.processInfo.systemUptime - startedAt < 3)
+    }
+
+    func start() throws {
+        func check(_ code: OSStatus, _ step: String) throws {
+            if code != noErr { throw AudioFailure("\(step) (\(code))") }
+        }
+        guard !route.ids.isEmpty, route.device != 0, HAL.device == route.device,
+              let uid = HAL.string(route.device, kAudioDevicePropertyDeviceUID) else {
+            throw AudioFailure("Устройство вывода изменилось")
+        }
+        let desc = CATapDescription(stereoMixdownOfProcesses: route.ids)
+        desc.name = "Mix"
+        desc.isPrivate = true
+        desc.muteBehavior = .mutedWhenTapped
+        try check(AudioHardwareCreateProcessTap(desc, &tap), "Нет доступа к звуку")
+        let config: [String: Any] = [
+            kAudioAggregateDeviceNameKey: "Mix",
+            kAudioAggregateDeviceUIDKey: "app.mix.route." + UUID().uuidString,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceMainSubDeviceKey: uid,
+            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: uid, kAudioSubDeviceInputChannelsKey: 0] as [String:Any]],
+            kAudioAggregateDeviceTapAutoStartKey: false,
+            kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: desc.uuid.uuidString, kAudioSubTapDriftCompensationKey: true] as [String:Any]]
+        ]
+        try check(AudioHardwareCreateAggregateDevice(config as CFDictionary, &aggregate), "Ошибка аудиовыхода")
+        func format(_ stream: ID) -> AudioStreamBasicDescription? {
+            guard let f = HAL.read(stream, kAudioStreamPropertyVirtualFormat, AudioStreamBasicDescription()),
+                  f.mFormatID == kAudioFormatLinearPCM, f.mBitsPerChannel == 32,
+                  f.mFormatFlags & kAudioFormatFlagIsFloat != 0,
+                  f.mBytesPerFrame == 4 * f.mChannelsPerFrame else { return nil }
+            return f
+        }
+        var sources = HAL.ids(aggregate, kAudioDevicePropertyStreams, input)
+        var targets = HAL.ids(aggregate, kAudioDevicePropertyStreams, output)
+        for _ in 0..<12 where sources.isEmpty || targets.isEmpty {
+            Thread.sleep(forTimeInterval: 0.02)
+            sources = HAL.ids(aggregate, kAudioDevicePropertyStreams, input)
+            targets = HAL.ids(aggregate, kAudioDevicePropertyStreams, output)
+        }
+        guard sources.count == 1, let src = format(sources[0]), src.mChannelsPerFrame == 2,
+              let first = targets.first, let dst = format(first), dst.mChannelsPerFrame > 0,
+              src.mSampleRate == dst.mSampleRate else {
+            throw AudioFailure("Выбери стереовыход в настройках звука")
+        }
+        guard let ptr = GainCreate(route.level) else { throw AudioFailure("Недостаточно памяти") }
+        state = ptr
+        try check(GainAttach(aggregate, ptr, &proc), "Не удалось подключить микшер")
+        guard let proc else { throw AudioFailure("Нет аудиопотока") }
+        try check(AudioDeviceStart(aggregate, proc), "Нет доступа к аудиопотоку")
+        started = true
+        startedAt = ProcessInfo.processInfo.systemUptime
+    }
+
+    func stop() {
+        if let proc {
+            if started { AudioDeviceStop(aggregate, proc) }
+            AudioDeviceDestroyIOProcID(aggregate, proc)
+        }
+        if aggregate != 0 { AudioHardwareDestroyAggregateDevice(aggregate) }
+        if tap != 0 { AudioHardwareDestroyProcessTap(tap) }
+        if let state { GainFree(state) }
+        proc = nil
+        state = nil
+        aggregate = 0
+        tap = 0
+        started = false
+    }
+    deinit { stop() }
+}
+
+// Only the serial control queue may create, mutate or tear down audio devices.
+final class Router {
+    private let queue = DispatchQueue(label: "app.mix.routing", qos: .userInitiated)
+    private var pipes = [String: Pipe]()
+    private var failed = [String: String]()
+    private var lastDevice: ID?
+    func update(_ routes: [String: Route], retry: Bool = false,
+                report: @escaping ([String: String]) -> Void) {
+        queue.async { [self] in
+            let device = routes.values.first?.device
+            if retry || device != lastDevice { failed.removeAll() }
+            lastDevice = device
+            failed = failed.filter { routes[$0.key] != nil }
+            for (key, pipe) in pipes {
+                let route = routes[key]
+                if route?.ids != pipe.route.ids || route?.device != pipe.route.device {
+                    pipes.removeValue(forKey: key)?.stop()
+                } else if !pipe.valid {
+                    pipes.removeValue(forKey: key)?.stop()
+                    failed[key] = "Неподдерживаемый формат аудио"
+                }
+            }
+            for (key, route) in routes where failed[key] == nil {
+                if let p = pipes[key] { p.set(route.level); continue }
+                let pipe = Pipe(route)
+                do { try pipe.start(); pipes[key] = pipe }
+                catch {
+                    pipe.stop()
+                    failed[key] = (error as? AudioFailure)?.message ?? error.localizedDescription
+                }
+            }
+            let errors = failed
+            DispatchQueue.main.async { report(errors) }
+        }
+    }
+    func shutdown() {
+        queue.sync { pipes.values.forEach { $0.stop() }; pipes.removeAll() }
+    }
+}
+
+// Observe playback transitions even while the popover is closed. Core Audio
+// delivers these on the main queue, never in the render callback.
+@MainActor
+final class AudioEvents {
+    private struct Key: Hashable {
+        let object: ID
+        let selector: UInt32
+        var address: AudioObjectPropertyAddress { HAL.address(selector) }
+    }
+    private var registered = Set<Key>()
+    private let block: AudioObjectPropertyListenerBlock
+    init(_ changed: @escaping @MainActor () -> Void) {
+        block = { _,_ in
+            DispatchQueue.main.async { changed() }
+        }
+    }
+    func observe(_ clients: [ID]) {
+        var next: Set<Key> = [
+            Key(object:system,selector:kAudioHardwarePropertyDefaultOutputDevice),
+            Key(object:system,selector:kAudioHardwarePropertyProcessObjectList)
+        ]
+        for client in clients {
+            next.insert(Key(object:client,selector:kAudioProcessPropertyIsRunningOutput))
+        }
+        reconcile(next)
+    }
+    func stop() { reconcile([]) }
+    private func reconcile(_ next: Set<Key>) {
+        for key in registered.subtracting(next) {
+            var a = key.address
+            AudioObjectRemovePropertyListenerBlock(key.object,&a,.main,block)
+            registered.remove(key)
+        }
+        for key in next.subtracting(registered) {
+            var a = key.address
+            if AudioObjectAddPropertyListenerBlock(key.object,&a,.main,block) == noErr {
+                registered.insert(key)
+            }
+        }
+    }
+}
