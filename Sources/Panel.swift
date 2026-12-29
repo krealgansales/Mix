@@ -106,7 +106,7 @@ struct ChannelView: View {
                             .help(Message.playing.text)
                     }
                     Spacer(minLength:4)
-                    Text(percent(c.level.effective))
+                    Text(c.id == MusicEvents.id && model.waitingForMusic ? "…" : percent(c.level.effective))
                         .monospacedDigit().font(.system(size:12)).foregroundStyle(.secondary)
                 }
                 VolumeBar(name:c.name,level:c.level.effective,
@@ -116,6 +116,7 @@ struct ChannelView: View {
                 model.edit(c.id)
             }
         }
+        .disabled(c.id == MusicEvents.id && (model.connectingMusic || model.waitingForMusic))
         .padding(.horizontal,8).frame(height:58)
         .background(.primary.opacity(hover ? 0.06 : 0), in:RoundedRectangle(cornerRadius:14))
         .onHover { hover = $0 }

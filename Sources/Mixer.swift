@@ -24,6 +24,21 @@ struct Level: Codable, Equatable {
     }
 }
 
+// Relative shortcuts pressed while Music replies must use the newest source
+// level. Keep their order so that clamping at zero and 100 remains correct.
+struct MusicSteps {
+    private var pending = [Bool]()
+    mutating func add(up:Bool) {
+        if pending.count < 64 { pending.append(up) }
+    }
+    mutating func take(from level:Level) -> Level {
+        var result = level
+        for up in pending { result.set(result.stepped(up:up)) }
+        pending.removeAll(keepingCapacity:true)
+        return result
+    }
+}
+
 struct Channel: Identifiable {
     let id: String
     let name: String
@@ -125,10 +140,15 @@ final class Mixer: ObservableObject {
     private var musicBusy = false
     private var musicPending:Int?
     private var musicGeneration = 0
+    @Published private(set) var waitingForMusic = false
+    private var musicSteps = MusicSteps()
+    private var readingMusic = false
 
     var canLinkMusic:Bool { musicPID != nil }
     func syncMusic() {
-        if directMusic && musicProblem == nil { requestMusic(.read) }
+        guard directMusic, musicPID != nil, musicProblem == nil else { return }
+        if !musicBusy || readingMusic { waitingForMusic = true }
+        requestMusic(.read)
     }
     func setMusic(_ enable:Bool) {
         guard !connectingMusic else { return }
@@ -153,6 +173,9 @@ final class Mixer: ObservableObject {
     }
     private func invalidateMusic() {
         musicGeneration += 1
+        readingMusic = false
+        waitingForMusic = false
+        musicSteps = MusicSteps()
         musicBusy = false
         musicPending = nil
         musicLevel = nil
@@ -160,7 +183,7 @@ final class Mixer: ObservableObject {
         connectingMusic = false
     }
     func retryMusic() {
-        if directMusic { musicProblem = nil; requestMusic(.read) }
+        if directMusic { musicProblem = nil; syncMusic() }
         else { setMusic(true) }
     }
     private func requestMusic(_ command:MusicCommand) {
@@ -173,6 +196,8 @@ final class Mixer: ObservableObject {
             if case .write(let v) = command { musicPending = v }
             return
         }
+        readingMusic = command == .read
+        if readingMusic && musicLevel == nil { waitingForMusic = true }
         let generation = musicGeneration
         musicBusy = true
         MusicEvents.queue.async { [weak self] in
@@ -180,7 +205,9 @@ final class Mixer: ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.stopped, generation == self.musicGeneration else { return }
                 self.musicBusy = false
-                self.connectingMusic = false
+                self.readingMusic = false
+                if self.waitingForMusic { self.waitingForMusic = false }
+                if self.connectingMusic { self.connectingMusic = false }
                 guard NSRunningApplication(processIdentifier:pid)?.bundleIdentifier == MusicEvents.id else {
                     self.invalidateMusic()
                     self.refresh()
@@ -189,6 +216,7 @@ final class Mixer: ObservableObject {
                 switch result {
                 case .failure(let error):
                     self.musicPending = nil
+                    self.musicSteps = MusicSteps()
                     self.musicProblem = (error as NSError).code
                     if let old = self.musicLevel, let i = self.channels.firstIndex(where:{ $0.id == MusicEvents.id }) {
                         self.channels[i].level = old
@@ -207,9 +235,15 @@ final class Mixer: ObservableObject {
                     if let next = self.musicPending {
                         self.musicPending = nil
                         self.requestMusic(.write(next))
-                    } else if let i = self.channels.firstIndex(where:{ $0.id == MusicEvents.id }),
-                              self.channels[i].level != actual {
-                        self.channels[i].level = actual
+                    } else {
+                        let desired = self.musicSteps.take(from:actual)
+                        if let i = self.channels.firstIndex(where:{ $0.id == MusicEvents.id }),
+                           self.channels[i].level != desired {
+                            self.channels[i].level = desired
+                        }
+                        if desired.effective != actual.effective {
+                            self.requestMusic(.write(Int((desired.effective*100).rounded())))
+                        }
                     }
                 }
             }
@@ -360,9 +394,16 @@ final class Mixer: ObservableObject {
         }
     }
 
+    func step(_ channel:Channel, up:Bool) {
+        if channel.id == MusicEvents.id && directMusic && waitingForMusic {
+            musicSteps.add(up:up)
+            return
+        }
+        edit(channel.id,channel.level.stepped(up:up))
+    }
     func edit(_ id: String, _ value: Float? = nil) {
         guard let i = channels.firstIndex(where:{ $0.id == id }) else { return }
-        if id == MusicEvents.id && connectingMusic { return }
+        if id == MusicEvents.id && (connectingMusic || waitingForMusic) { return }
         var level = channels[i].level
         if let value { level.set(value) } else { level.toggle() }
         guard channels[i].level != level else { return }

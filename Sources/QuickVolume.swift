@@ -34,7 +34,7 @@ private struct QuickView: View {
                     } else if volume == 0 {
                         Image(systemName:"speaker.slash.fill").foregroundStyle(.secondary)
                     }
-                    Text(percent(volume)).monospacedDigit()
+                    Text(app.id == MusicEvents.id && model.waitingForMusic ? "…" : percent(volume)).monospacedDigit()
                         .foregroundStyle(active ? Color.primary : Color.secondary)
                 }.font(.system(size:12,weight:.medium))
                 GeometryReader { geo in
@@ -147,7 +147,7 @@ final class QuickVolume: NSObject, NSWindowDelegate {
 
         guard code == kVK_UpArrow || code == kVK_DownArrow else { dismiss(); return false }
         guard let channel=model.channels.first(where:{$0.id==id}) else { dismiss(); return true }
-        model.edit(id,channel.level.stepped(up:code == kVK_UpArrow))
+        model.step(channel,up:code == kVK_UpArrow)
         return true
     }
     func windowDidResignKey(_ notification: Notification) {
