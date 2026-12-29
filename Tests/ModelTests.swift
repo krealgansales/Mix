@@ -9,8 +9,7 @@ import AppKit
         assert(!watch.healthy(23,at:5.3))
         assert(watch.healthy(24,at:5.4))
         let original = Route(ids:[3],device:8,level:0.4,sampleRate:48000)
-        var changed = original
-        changed.level = 0.2
+        var changed = Route(ids:[3],device:8,level:0.2,sampleRate:48000)
         assert(original.matches(changed))
         changed.sampleRate = 24000
         assert(!original.matches(changed))
