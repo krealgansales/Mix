@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -15,6 +15,7 @@ jobs:
       - run: bash test.sh
       - run: bash build.sh
       - run: |
+          lipo build/Mix.app/Contents/MacOS/Mix -verify_arch arm64
           ditto -c -k --norsrc --noextattr --keepParent build/Mix.app Mix-audio-test.zip
           unzip -tq Mix-audio-test.zip
           shasum -a 256 Mix-audio-test.zip
