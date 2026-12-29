@@ -2,6 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 tmp="$(mktemp -d)"
+# Check the installed Music dictionary without launching the player.
+if [[ -d /System/Applications/Music.app ]]; then
+    /usr/bin/sdef /System/Applications/Music.app | grep 'name="sound volume"' || true
+fi
 trap 'rm -rf "$tmp"' EXIT
 clang -std=c11 -O2 -Wall -Werror Sources/Render.c Tests/RenderTests.c -o "$tmp/gain"
 "$tmp/gain"

@@ -20,8 +20,9 @@ final class Shortcut {
             if e.type != .keyDown { delegate.quick.dismiss(); return e }
             // Directly delivered key events may bypass the system hot-key dispatcher.
             if e.modifierFlags.intersection([.command,.option,.control,.shift]) == .option,
-               let index = Shortcut.digits.firstIndex(of:Int(e.keyCode)),
-               delegate.selectApp(index) { return nil }
+               let index = Shortcut.digits.firstIndex(of:Int(e.keyCode)) {
+                return delegate.selectApp(index) ? nil : e
+            }
             return delegate.quick.handle(e) ? nil : e
         }
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))

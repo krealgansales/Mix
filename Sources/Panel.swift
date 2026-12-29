@@ -48,13 +48,13 @@ struct VolumeBar: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onKeyPress(.leftArrow) { change(max(0,level-0.05)); return .handled }
-        .onKeyPress(.rightArrow) { change(min(1,level+0.05)); return .handled }
+        .onKeyPress(.leftArrow) { change(Level(volume:level).stepped(up:false)); return .handled }
+        .onKeyPress(.rightArrow) { change(Level(volume:level).stepped(up:true)); return .handled }
         .accessibilityElement(children:.ignore)
         .accessibilityLabel(Message.volume.forSource(name))
         .accessibilityValue(percent(level))
         .accessibilityAdjustableAction { direction in
-            change(min(1,max(0,level + (direction == .increment ? 0.05 : -0.05))))
+            change(Level(volume:level).stepped(up:direction == .increment))
         }
         .onDisappear { if held { held = false; tracking(false) } }
     }
@@ -133,8 +133,10 @@ struct Panel: View {
             Text(Message.playing.text).tag(true)
         }.pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
     }
-    @ViewBuilder private var recoveryButtons: some View {
-        Button(Message.permission.text + "…") { settings("com.apple.preference.security?Privacy_ScreenCapture") }
+    @ViewBuilder private func recoveryButtons(_ error:String) -> some View {
+        if error.hasPrefix(Message.access.text) {
+            Button(Message.permission.text + "…") { settings("com.apple.preference.security?Privacy_ScreenCapture") }
+        }
         Button(Message.retry.text) { model.apply(retry:true) }
     }
     private func settings(_ page: String) {
@@ -213,12 +215,12 @@ struct Panel: View {
                 }.frame(height:CGFloat(min(5,list.count))*58)
                 .scrollBounceBehavior(.basedOnSize)
             }
-            if let error = model.errors.values.first {
+            if let app = model.channels.first(where:{ model.errors[$0.id] != nil }), let error = model.errors[app.id] {
                 VStack(alignment:.leading,spacing:6) {
-                    Text(error).font(.callout).fixedSize(horizontal:false,vertical:true)
+                    Text(app.name + " · " + error).font(.callout).fixedSize(horizontal:false,vertical:true)
                     ViewThatFits(in:.horizontal) {
-                        HStack { recoveryButtons }.fixedSize()
-                        VStack(alignment:.leading) { recoveryButtons }
+                        HStack { recoveryButtons(error) }.fixedSize()
+                        VStack(alignment:.leading) { recoveryButtons(error) }
                     }.controlSize(.small)
                 }.padding(10).background(.orange.opacity(0.12), in:RoundedRectangle(cornerRadius:12)).padding(.top,6)
             }

@@ -9,12 +9,17 @@ struct Level: Codable, Equatable {
     func stepped(up:Bool) -> Float {
         min(100,max(0,(effective*100).rounded() + (up ? 5 : -5))) / 100
     }
+    static func rounded(_ value: Float) -> Float {
+        (min(1, max(0, value)) * 100).rounded() / 100
+    }
     mutating func set(_ value: Float) {
-        volume = min(1, max(0, value))
+        let v = Self.rounded(value)
+        if v == 0 { muted = true; return }
+        volume = v
         muted = false
     }
     mutating func toggle() {
-        if volume == 0 { volume = 1; muted = false }
+        if volume == 0 { volume = 0.05; muted = false }
         else { muted.toggle() }
     }
 }
@@ -26,6 +31,11 @@ struct Channel: Identifiable {
     var objects = [AudioObjectID]()
     var active = false
     var level = Level()
+    mutating func include(_ p: Playback) {
+        guard p.active else { return }
+        objects += p.processes
+        active = true
+    }
     func route(_ device: AudioObjectID) -> Route? {
         guard device != 0, active, !objects.isEmpty, level.effective < 1 else { return nil }
         return Route(ids: objects.sorted(), device: device, level: level.effective)
@@ -38,6 +48,14 @@ func owner(_ bundle: String, among apps: [String]) -> String? {
         return "com.apple.Safari"
     }
     return apps.filter { bundle.hasPrefix($0 + ".") }.max { $0.count < $1.count }
+}
+
+struct MasterHistory {
+    private var last = [String:Float]()
+    mutating func record(_ value:Float?, for uid:String?) {
+        if let uid, let value, value > 0, value <= 1 { last[uid] = value }
+    }
+    func restore(_ uid:String?) -> Float { uid.flatMap { last[$0] } ?? 0.05 }
 }
 
 @MainActor
@@ -58,7 +76,10 @@ final class Mixer: ObservableObject {
     private let router = Router()
     private var outputRate: Double = 0
     private var monitoringRoutes = false
-    private var lastMaster: Float = 0.3
+    private var continuity = RouteContinuity()
+    private var clients: Set<ID>?
+    private var routeCheckPending = false
+    private var masters = MasterHistory()
     private var dragging: String?
     private var refreshCount = 0
     private var pending = false
@@ -83,35 +104,50 @@ final class Mixer: ObservableObject {
     init() {
         if remember, let data = UserDefaults.standard.data(forKey:"levels"),
            let old = try? JSONDecoder().decode([String:Level].self, from:data) {
-            levels = old.filter { (0...1).contains($0.value.volume) }
+            for (key, saved) in old where !key.hasPrefix("pid-") && (0...1).contains(saved.volume) {
+                let v = Level.rounded(saved.volume)
+                let value = Level(volume:v, muted:saved.muted || v == 0)
+                if value != Level() { levels[key] = value }
+            }
         }
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.refreshCount += 1
-                if self.visible || self.quickVisible || self.monitoringRoutes || (!self.levels.isEmpty && self.refreshCount % 3 == 0) || self.refreshCount % 15 == 0 { self.refresh() }
+                if self.visible || self.quickVisible || (!self.levels.isEmpty && self.refreshCount % 3 == 0) || self.refreshCount % 15 == 0 {
+                    self.refresh()
+                } else if self.monitoringRoutes {
+                    // Poll the render counters without enumerating all apps and devices.
+                    self.apply()
+                }
             }
         }
         timer?.tolerance = 0.15
     }
 
     private func persist() {
-        if remember { UserDefaults.standard.set(try? JSONEncoder().encode(levels), forKey:"levels") }
+        if remember { UserDefaults.standard.set(try? JSONEncoder().encode(levels.filter { !$0.key.hasPrefix("pid-") }), forKey:"levels") }
         else { UserDefaults.standard.removeObject(forKey:"levels") }
     }
 
     func refresh() {
-        guard !stopped, dragging == nil else { return }
-        let current = Speaker()
-        if devices.id != current.id { lastMaster = 0.3 }
+        guard !stopped else { return }
+        guard let id = HAL.read(system,kAudioHardwarePropertyDefaultOutputDevice,ID(0)) else {
+            // A failed property read is not a request to tear down a working tap.
+            return
+        }
+        let dead = id != 0 && HAL.read(id,kAudioDevicePropertyDeviceIsAlive,UInt32(0)) == 0
+        let current = Speaker(dead ? 0 : id)
+        if dragging != nil && devices.id == current.id { apply(); return }
+        let rate = current.id == 0 ? nil : HAL.read(current.id,kAudioDevicePropertyNominalSampleRate,Double(0))
+        outputRate = RouteContinuity.rate(rate, previous:outputRate, sameDevice:devices.id == current.id)
+        masters.record(current.volume, for:current.uid)
         if devices != current { devices = current }
-        let clients = HAL.ids(system, kAudioHardwarePropertyProcessObjectList)
-        events.observe(clients,outputDevice:current.id)
-        if let rate = HAL.read(current.id,kAudioDevicePropertyNominalSampleRate,Double(0)), rate > 0 {
-            outputRate = rate
-        } else { outputRate = 0 }
-        let processes = Playback.scan(device:current.id,clients:clients)
+        let snapshot = HAL.readIDs(system, kAudioHardwarePropertyProcessObjectList)
+        clients = snapshot.map { Set($0) }
+        events.observe(snapshot ?? [],outputDevice:current.id)
+        let processes = Playback.scan(device:current.id,clients:snapshot ?? [])
         let workspace = NSWorkspace.shared
         var rows = [String:Channel]()
         func row(_ key: String, _ app: NSRunningApplication?, _ url: URL?, _ title: String?) -> Channel {
@@ -150,11 +186,13 @@ final class Mixer: ObservableObject {
                 liveHelpers[fallback] = rows[fallback]
             }
             if let key {
-                rows[key]?.objects += p.processes
-                if p.active { rows[key]?.active = true }
+                rows[key]?.include(p)
             }
         }
         sticky = liveHelpers
+        if snapshot != nil {
+            for id in levels.keys where id.hasPrefix("pid-") && rows[id] == nil { levels[id] = nil }
+        }
         let oldOrder = Dictionary(uniqueKeysWithValues: channels.enumerated().map { ($1.id, $0) })
         let visible = self.visible || quickVisible
         let list = rows.values.sorted { a,b in
@@ -162,8 +200,8 @@ final class Mixer: ObservableObject {
             if visible, oldOrder[a.id] != nil { return true }
             if visible, oldOrder[b.id] != nil { return false }
             if a.active != b.active { return a.active }
-            if (a.level != Level()) != (b.level != Level()) { return a.level != Level() }
-            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            let order = a.name.localizedStandardCompare(b.name)
+            return order == .orderedSame ? a.id < b.id : order == .orderedAscending
         }
         if list.count != channels.count || zip(list,channels).contains(where: {
             $0.id != $1.id || $0.objects != $1.objects || $0.active != $1.active || $0.level != $1.level || $0.name != $1.name
@@ -178,6 +216,15 @@ final class Mixer: ObservableObject {
             route.sampleRate = outputRate
             routes[c.id] = route
         }
+        routes = continuity.resolve(routes, device:devices.id, levels:levels, clients:clients,
+                                    now:ProcessInfo.processInfo.systemUptime)
+        if continuity.waiting && !routeCheckPending {
+            routeCheckPending = true
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.28) { [weak self] in
+                self?.routeCheckPending = false
+                self?.refresh()
+            }
+        }
         monitoringRoutes = !routes.isEmpty
         router.update(routes, retry: retry) { [weak self] failures in
             if self?.errors != failures { self?.errors = failures }
@@ -188,6 +235,7 @@ final class Mixer: ObservableObject {
         guard let i = channels.firstIndex(where:{ $0.id == id }) else { return }
         var level = channels[i].level
         if let value { level.set(value) } else { level.toggle() }
+        guard channels[i].level != level else { return }
         channels[i].level = level
         levels[id] = level == Level() ? nil : level
         if dragging == nil { persist() }
@@ -208,18 +256,22 @@ final class Mixer: ObservableObject {
         guard let key = devices.volumeKey, HAL.device == devices.id,
               HAL.write(devices.id,key,v) else { return }
         devices.volume = v
-        if v > 0 { lastMaster = v }
-        if devices.muted == true && v > 0 && HAL.write(devices.id,kAudioDevicePropertyMute,UInt32(0)) {
+        masters.record(v,for:devices.uid)
+        if v > 0, devices.muted != nil,
+           HAL.read(devices.id,kAudioDevicePropertyMute,UInt32(0),output) == 1,
+           HAL.write(devices.id,kAudioDevicePropertyMute,UInt32(0)) {
             devices.muted = false
         }
     }
     func toggleMaster() {
-        guard HAL.device == devices.id else { return }
-        if devices.volume == 0 { master(lastMaster); return }
+        let current = Speaker()
+        guard current.id != 0, current.id == devices.id else { refresh(); return }
+        devices = current
+        masters.record(current.volume,for:current.uid)
+        if devices.volume == 0 { master(masters.restore(current.uid)); return }
         if let muted = devices.muted {
             if HAL.write(devices.id,kAudioDevicePropertyMute,UInt32(muted ? 0 : 1)) { devices.muted = !muted }
-        } else if let v = devices.volume {
-            if v > 0 { lastMaster = v }
+        } else if devices.volume != nil {
             master(0)
         }
     }

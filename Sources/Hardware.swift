@@ -25,14 +25,19 @@ enum HAL {
         return raw?.takeRetainedValue() as String?
     }
     static func ids(_ id: ID, _ key: UInt32, _ scope: UInt32 = global) -> [ID] {
+        readIDs(id,key,scope) ?? []
+    }
+    static func readIDs(_ id: ID, _ key: UInt32, _ scope: UInt32 = global) -> [ID]? {
         var addr = address(key, scope), bytes: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(id, &addr, 0, nil, &bytes) == noErr,
-              bytes > 0, bytes % 4 == 0 else { return [] }
+              bytes % 4 == 0 else { return nil }
+        if bytes == 0 { return [] }
         var result = [ID](repeating: 0, count: Int(bytes/4))
         let status = result.withUnsafeMutableBytes {
             AudioObjectGetPropertyData(id, &addr, 0, nil, &bytes, $0.baseAddress!)
         }
-        return status == noErr ? Array(result.prefix(Int(bytes/4))) : []
+        guard status == noErr, bytes % 4 == 0, Int(bytes/4) <= result.count else { return nil }
+        return Array(result.prefix(Int(bytes/4)))
     }
     static func writable(_ id: ID, _ key: UInt32) -> Bool {
         var addr = address(key, output), ok = DarwinBoolean(false)
@@ -49,6 +54,7 @@ enum HAL {
 
 struct Speaker: Equatable {
     let id: ID
+    var uid: String?
     var name = Message.noDevice.text
     var volumeKey: UInt32?
     var volume: Float?
@@ -57,6 +63,7 @@ struct Speaker: Equatable {
     init(_ device: ID = HAL.device) {
         id = device
         guard id != 0 else { return }
+        uid = HAL.string(id, kAudioDevicePropertyDeviceUID)
         name = HAL.string(id, kAudioObjectPropertyName) ?? Message.output.text
         let lower = name.lowercased()
         if lower.contains("airpods") { symbol = lower.contains("pro") ? "airpodspro" : "airpods" }
@@ -107,6 +114,37 @@ struct Route: Equatable {
     }
 }
 
+// Hold a disappearing process for at most a quarter second during renegotiation.
+// Never keep a tap after an explicit bypass, device switch, exit or reassignment.
+struct RouteContinuity {
+    private var previous = [String:Route]()
+    private var since = [String:Double]()
+    var waiting: Bool { !since.isEmpty }
+    static func rate(_ reading:Double?, previous:Double, sameDevice:Bool) -> Double {
+        if let reading, reading.isFinite, reading > 0 { return reading }
+        return sameDevice ? previous : 0
+    }
+    mutating func resolve(_ requested:[String:Route], device:ID, levels:[String:Level],
+                          clients:Set<ID>?, now:Double) -> [String:Route] {
+        var result = requested
+        var waitingSince = [String:Double]()
+        let claimed = Set(requested.values.flatMap { $0.ids })
+        for (key, old) in previous {
+            guard requested[key] == nil, device != 0, old.device == device,
+                  let level = levels[key]?.effective, level < 1,
+                  clients.map({ $0.isSuperset(of:old.ids) }) ?? true,
+                  claimed.isDisjoint(with:old.ids) else { continue }
+            let start = since[key] ?? now
+            guard now - start < 0.25 else { continue }
+            waitingSince[key] = start
+            result[key] = Route(ids:old.ids,device:device,level:level,sampleRate:old.sampleRate)
+        }
+        since = waitingSince
+        previous = result
+        return result
+    }
+}
+
 struct StreamWatch {
     var lastProgress: Double
     var count: UInt32 = 0
@@ -122,7 +160,17 @@ struct StreamWatch {
 
 struct AudioFailure: Error {
     let message: String
-    init(_ message: String) { self.message = message }
+    let retryable: Bool
+    init(_ message: String, retryable:Bool = true) {
+        self.message = message
+        self.retryable = retryable
+    }
+    static func tap(_ code:OSStatus) -> AudioFailure {
+        let transient = [kAudioHardwareBadObjectError, kAudioHardwareBadDeviceError,
+                         kAudioHardwareNotRunningError, kAudioHardwareUnspecifiedError].contains(code)
+        let label = transient ? Message.stream.text : Message.access.text
+        return AudioFailure("\(label) (\(code))",retryable:transient)
+    }
 }
 
 final class Pipe {
@@ -155,7 +203,8 @@ final class Pipe {
         desc.name = "Mix"
         desc.isPrivate = true
         desc.muteBehavior = .mutedWhenTapped
-        try check(AudioHardwareCreateProcessTap(desc, &tap), Message.access.text)
+        let status = AudioHardwareCreateProcessTap(desc, &tap)
+        guard status == noErr else { throw AudioFailure.tap(status) }
         let config: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Mix",
             kAudioAggregateDeviceUIDKey: "app.mix.route." + UUID().uuidString,
@@ -169,27 +218,32 @@ final class Pipe {
         try check(AudioHardwareCreateAggregateDevice(config as CFDictionary, &aggregate), Message.failed.text)
         func format(_ stream: ID) -> AudioStreamBasicDescription? {
             guard let f = HAL.read(stream, kAudioStreamPropertyVirtualFormat, AudioStreamBasicDescription()),
+                  f.mSampleRate.isFinite, f.mSampleRate > 0,
                   f.mFormatID == kAudioFormatLinearPCM, f.mBitsPerChannel == 32,
                   f.mFormatFlags & kAudioFormatFlagIsFloat != 0,
                   f.mBytesPerFrame == 4 * f.mChannelsPerFrame else { return nil }
             return f
         }
-        var sources = HAL.ids(aggregate, kAudioDevicePropertyStreams, input)
-        var targets = HAL.ids(aggregate, kAudioDevicePropertyStreams, output)
-        for _ in 0..<12 where sources.isEmpty || targets.isEmpty {
-            Thread.sleep(forTimeInterval: 0.02)
-            sources = HAL.ids(aggregate, kAudioDevicePropertyStreams, input)
-            targets = HAL.ids(aggregate, kAudioDevicePropertyStreams, output)
+        func ready() -> Bool {
+            let sources = HAL.ids(aggregate, kAudioDevicePropertyStreams, input)
+            let targets = HAL.ids(aggregate, kAudioDevicePropertyStreams, output)
+            guard sources.count == 1, let src = format(sources[0]), src.mChannelsPerFrame == 2,
+                  let first = targets.first, let dst = format(first), dst.mChannelsPerFrame > 0,
+                  src.mSampleRate == dst.mSampleRate else { return false }
+            return true
         }
-        guard sources.count == 1, let src = format(sources[0]), src.mChannelsPerFrame == 2,
-              let first = targets.first, let dst = format(first), dst.mChannelsPerFrame > 0,
-              src.mSampleRate == dst.mSampleRate else {
-            throw AudioFailure(Message.stereo.text)
+        // Bluetooth can publish stream IDs before their formats have settled.
+        for attempt in 0...12 {
+            guard HAL.device == route.device else { throw AudioFailure(Message.changed.text) }
+            if ready() { break }
+            if attempt == 12 { throw AudioFailure(Message.stereo.text) }
+            Thread.sleep(forTimeInterval:0.02)
         }
         guard let ptr = GainCreate(route.level) else { throw AudioFailure(Message.memory.text) }
         state = ptr
         try check(GainAttach(aggregate, ptr, &proc), Message.failed.text)
         guard let proc else { throw AudioFailure(Message.stream.text) }
+        guard HAL.device == route.device else { throw AudioFailure(Message.changed.text) }
         try check(AudioDeviceStart(aggregate, proc), Message.stream.text)
         started = true
         startedAt = ProcessInfo.processInfo.systemUptime
@@ -221,9 +275,32 @@ final class Router {
     private var previous = [String: Route]()
     private var attempts = [String: Int]()
     private var retryAt = [String: Double]()
+    // At most one pending snapshot while Core Audio creates a new device.
+    // This lock is used by the control queues only, never by GainRender.
+    private let lock = NSLock()
+    private var pending: (routes:[String:Route], retry:Bool, report:([String:String]) -> Void)?
+    private var scheduled = false
+    private var closed = false
     func update(_ routes: [String: Route], retry: Bool = false,
                 report: @escaping ([String: String]) -> Void) {
-        queue.async { [self] in
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return }
+        pending = (routes,retry || pending?.retry == true,report)
+        guard !scheduled else { return }
+        scheduled = true
+        queue.async { [self] in drain() }
+    }
+    private func drain() {
+        while true {
+            lock.lock()
+            guard let (routes,retry,report) = pending else {
+                scheduled = false
+                lock.unlock()
+                return
+            }
+            pending = nil
+            lock.unlock()
             let now = ProcessInfo.processInfo.systemUptime
             for key in Set(previous.keys).union(routes.keys) {
                 let unchanged = routes[key].map { next in previous[key]?.matches(next) == true } ?? false
@@ -261,7 +338,7 @@ final class Router {
                     let reason = (error as? AudioFailure)?.message ?? error.localizedDescription
                     failed[key] = reason
                     // Never loop on a denied tap permission or on persistent hardware failures.
-                    if !reason.hasPrefix(Message.access.text), attempts[key, default:0] < 3 {
+                    if (error as? AudioFailure)?.retryable != false, attempts[key, default:0] < 3 {
                         retryAt[key] = now + Double(attempts[key, default:1])
                     }
                 }
@@ -271,6 +348,10 @@ final class Router {
         }
     }
     func shutdown() {
+        lock.lock()
+        closed = true
+        pending = nil
+        lock.unlock()
         queue.sync { pipes.values.forEach { $0.stop() }; pipes.removeAll() }
     }
 }

@@ -143,10 +143,7 @@ final class QuickVolume: NSObject, NSWindowDelegate {
         let flags=e.modifierFlags.intersection([.command,.option,.control,.shift])
         guard flags == .option else { dismiss(); return false }
         if code == kVK_Escape { dismiss(); return true }
-        if let i=Shortcut.digits.firstIndex(of:code) {
-            present(i,model:model,inPopover:model.visible)
-            return true
-        }
+
         guard code == kVK_UpArrow || code == kVK_DownArrow else { dismiss(); return false }
         guard let channel=model.channels.first(where:{$0.id==id}) else { dismiss(); return true }
         model.edit(id,channel.level.stepped(up:code == kVK_UpArrow))

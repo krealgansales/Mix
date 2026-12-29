@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 @main struct Checks {
     static func main() throws {
         var watch = StreamWatch(lastProgress:0)
@@ -28,8 +29,18 @@ import AppKit
         a.toggle()
         assert(a.effective == 0.35)
         a.set(0)
+        a.set(a.stepped(up:false))
+        assert(a.effective == 0)
         a.toggle()
-        assert(a.effective == 1)
+        assert(a.effective == 0.35)
+        a.set(0.998)
+        assert(a == Level())
+        a.set(0.002)
+        assert(a.effective == 0)
+        assert(Level.rounded(0.992) == 0.99)
+        var legacy = Level(volume:0)
+        legacy.toggle()
+        assert(legacy.effective == 0.05)
         a.set(1.7)
         assert(a.volume == 1)
         a.set(0.15)
@@ -49,6 +60,41 @@ import AppKit
         assert(row.route(3)?.level == 0)
         row.active = false
         assert(row.route(3) == nil)
+        var master = MasterHistory()
+        master.record(0.1,for:"mac")
+        master.record(0,for:"mac")
+        master.record(0.25,for:"bt")
+        master.record(nil,for:"bt")
+        assert(master.restore("bt") == 0.25 && master.restore("mac") == 0.1)
+        assert(master.restore("unknown") == 0.05)
+        row.objects = []
+        row.include(Playback(pid:5,bundle:"A",processes:[10],active:true))
+        row.include(Playback(pid:6,bundle:"A",processes:[20],active:false))
+        assert(row.route(3)?.ids == [10])
+        assert(RouteContinuity.rate(nil,previous:48000,sameDevice:true) == 48000)
+        assert(RouteContinuity.rate(.nan,previous:48000,sameDevice:false) == 0)
+        assert(RouteContinuity.rate(24000,previous:48000,sameDevice:true) == 24000)
+        let levels = ["Music":Level(volume:0.4)]
+        let live = ["Music":original]
+        var base = RouteContinuity()
+        assert(base.resolve(live,device:8,levels:levels,clients:[3],now:0) == live)
+        var test = base
+        assert(test.resolve([:],device:8,levels:levels,clients:nil,now:1) == live)
+        assert(test.waiting)
+        assert(test.resolve(live,device:8,levels:levels,clients:[3],now:1.2) == live && !test.waiting)
+        assert(test.resolve([:],device:8,levels:levels,clients:[3],now:2) == live)
+        assert(test.resolve([:],device:8,levels:levels,clients:[3],now:2.26).isEmpty)
+        test = base
+        assert(test.resolve([:],device:8,levels:[:],clients:[3],now:1).isEmpty)
+        test = base
+        assert(test.resolve([:],device:9,levels:levels,clients:[3],now:1).isEmpty)
+        test = base
+        assert(test.resolve([:],device:8,levels:levels,clients:[],now:1).isEmpty)
+        test = base
+        assert(test.resolve(["Other":original],device:8,levels:levels,clients:[3],now:1)["Music"] == nil)
+        assert(AudioFailure.tap(kAudioHardwareBadObjectError).retryable)
+        assert(!AudioFailure.tap(-1743).retryable)
+        print("PASS: device volume history, bypass, transient failures, active helpers and retry policy")
         print("PASS: level restoration, mute, preferences, browser grouping and routing")
     }
 }
