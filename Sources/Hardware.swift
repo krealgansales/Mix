@@ -100,6 +100,24 @@ struct Route: Equatable {
     let ids: [ID]
     let device: ID
     let level: Float
+    var sampleRate: Double = 0
+
+    func matches(_ other: Route) -> Bool {
+        ids == other.ids && device == other.device && sampleRate == other.sampleRate
+    }
+}
+
+struct StreamWatch {
+    var lastProgress: Double
+    var count: UInt32 = 0
+    mutating func healthy(_ next: UInt32, at now: Double) -> Bool {
+        if next != count {
+            count = next
+            lastProgress = now
+        }
+        // Ignore isolated discontinuities during Bluetooth format negotiation.
+        return now - lastProgress < (count == 0 ? 3.0 : 1.2)
+    }
 }
 
 struct AudioFailure: Error {
@@ -115,13 +133,14 @@ final class Pipe {
     private var state: OpaquePointer?
     private var started = false
     private var startedAt = 0.0
+    private var watch = StreamWatch(lastProgress: 0)
+    var stable: Bool { ProcessInfo.processInfo.systemUptime - startedAt > 15 }
     init(_ route: Route) { self.route = route }
 
     func set(_ level: Float) { if let state { GainSet(state, level) } }
     var valid: Bool {
         guard let state else { return false }
-        let status = GainStatus(state)
-        return status > 0 || (status == 0 && ProcessInfo.processInfo.systemUptime - startedAt < 3)
+        return watch.healthy(GainProgress(state), at: ProcessInfo.processInfo.systemUptime)
     }
 
     func start() throws {
@@ -174,6 +193,7 @@ final class Pipe {
         try check(AudioDeviceStart(aggregate, proc), Message.stream.text)
         started = true
         startedAt = ProcessInfo.processInfo.systemUptime
+        watch = StreamWatch(lastProgress: startedAt)
     }
 
     func stop() {
@@ -198,30 +218,52 @@ final class Router {
     private let queue = DispatchQueue(label: "app.mix.routing", qos: .userInitiated)
     private var pipes = [String: Pipe]()
     private var failed = [String: String]()
-    private var lastDevice: ID?
+    private var previous = [String: Route]()
+    private var attempts = [String: Int]()
+    private var retryAt = [String: Double]()
     func update(_ routes: [String: Route], retry: Bool = false,
                 report: @escaping ([String: String]) -> Void) {
         queue.async { [self] in
-            let device = routes.values.first?.device
-            if retry || device != lastDevice { failed.removeAll() }
-            lastDevice = device
-            failed = failed.filter { routes[$0.key] != nil }
-            for (key, pipe) in pipes {
-                let route = routes[key]
-                if route?.ids != pipe.route.ids || route?.device != pipe.route.device {
-                    pipes.removeValue(forKey: key)?.stop()
-                } else if !pipe.valid {
-                    pipes.removeValue(forKey: key)?.stop()
-                    failed[key] = Message.format.text
+            let now = ProcessInfo.processInfo.systemUptime
+            for key in Set(previous.keys).union(routes.keys) {
+                let unchanged = routes[key].map { next in previous[key]?.matches(next) == true } ?? false
+                if !unchanged || retry {
+                    failed[key] = nil
+                    attempts[key] = nil
+                    retryAt[key] = nil
                 }
+                if !unchanged { pipes.removeValue(forKey:key)?.stop() }
             }
-            for (key, route) in routes where failed[key] == nil {
-                if let p = pipes[key] { p.set(route.level); continue }
+            previous = routes
+            for (key, route) in routes {
+                if let p = pipes[key] {
+                    if p.valid {
+                        if p.stable { attempts[key] = nil }
+                        p.set(route.level)
+                        continue
+                    }
+                    pipes.removeValue(forKey:key)?.stop()
+                    if attempts[key, default:0] >= 3 {
+                        failed[key] = Message.stream.text
+                        continue
+                    }
+                }
+                if failed[key] != nil {
+                    guard let due = retryAt[key], now >= due else { continue }
+                    failed[key] = nil
+                    retryAt[key] = nil
+                }
                 let pipe = Pipe(route)
+                attempts[key, default:0] += 1
                 do { try pipe.start(); pipes[key] = pipe }
                 catch {
                     pipe.stop()
-                    failed[key] = (error as? AudioFailure)?.message ?? error.localizedDescription
+                    let reason = (error as? AudioFailure)?.message ?? error.localizedDescription
+                    failed[key] = reason
+                    // Never loop on a denied tap permission or on persistent hardware failures.
+                    if !reason.hasPrefix(Message.access.text), attempts[key, default:0] < 3 {
+                        retryAt[key] = now + Double(attempts[key, default:1])
+                    }
                 }
             }
             let errors = failed
@@ -249,11 +291,15 @@ final class AudioEvents {
             DispatchQueue.main.async { changed() }
         }
     }
-    func observe(_ clients: [ID]) {
+    func observe(_ clients: [ID], outputDevice: ID) {
         var next: Set<Key> = [
             Key(object:system,selector:kAudioHardwarePropertyDefaultOutputDevice),
             Key(object:system,selector:kAudioHardwarePropertyProcessObjectList)
         ]
+        if outputDevice != 0 {
+            next.insert(Key(object:outputDevice,selector:kAudioDevicePropertyNominalSampleRate))
+            next.insert(Key(object:outputDevice,selector:kAudioDevicePropertyDeviceIsAlive))
+        }
         for client in clients {
             next.insert(Key(object:client,selector:kAudioProcessPropertyIsRunningOutput))
         }

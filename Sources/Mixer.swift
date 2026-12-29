@@ -56,6 +56,8 @@ final class Mixer: ObservableObject {
     private var icons = [String:NSImage]()
     private var timer: Timer?
     private let router = Router()
+    private var outputRate: Double = 0
+    private var monitoringRoutes = false
     private var lastMaster: Float = 0.3
     private var dragging: String?
     private var refreshCount = 0
@@ -88,7 +90,7 @@ final class Mixer: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.refreshCount += 1
-                if self.visible || self.quickVisible || (!self.levels.isEmpty && self.refreshCount % 3 == 0) || self.refreshCount % 15 == 0 { self.refresh() }
+                if self.visible || self.quickVisible || self.monitoringRoutes || (!self.levels.isEmpty && self.refreshCount % 3 == 0) || self.refreshCount % 15 == 0 { self.refresh() }
             }
         }
         timer?.tolerance = 0.15
@@ -105,7 +107,10 @@ final class Mixer: ObservableObject {
         if devices.id != current.id { lastMaster = 0.3 }
         if devices != current { devices = current }
         let clients = HAL.ids(system, kAudioHardwarePropertyProcessObjectList)
-        events.observe(clients)
+        events.observe(clients,outputDevice:current.id)
+        if let rate = HAL.read(current.id,kAudioDevicePropertyNominalSampleRate,Double(0)), rate > 0 {
+            outputRate = rate
+        } else { outputRate = 0 }
         let processes = Playback.scan(device:current.id,clients:clients)
         let workspace = NSWorkspace.shared
         var rows = [String:Channel]()
@@ -168,7 +173,12 @@ final class Mixer: ObservableObject {
 
     func apply(retry: Bool = false) {
         var routes = [String:Route]()
-        for c in channels { routes[c.id] = c.route(devices.id) }
+        for c in channels {
+            guard var route = c.route(devices.id) else { continue }
+            route.sampleRate = outputRate
+            routes[c.id] = route
+        }
+        monitoringRoutes = !routes.isEmpty
         router.update(routes, retry: retry) { [weak self] failures in
             if self?.errors != failures { self?.errors = failures }
         }

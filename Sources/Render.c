@@ -7,6 +7,7 @@
 struct GainState {
     _Atomic float target;
     _Atomic int status;
+    _Atomic UInt32 progress;
     float current;
 };
 
@@ -16,11 +17,13 @@ GainState *GainCreate(float level) {
     if (state) {
         atomic_init(&state->target, limit(level));
         atomic_init(&state->status, 0);
+        atomic_init(&state->progress, 0);
         state->current = limit(level);
     }
     return state;
 }
 void GainSet(GainState *s, float x) { atomic_store_explicit(&s->target, limit(x), memory_order_relaxed); }
+UInt32 GainProgress(GainState *s) { return atomic_load_explicit(&s->progress, memory_order_relaxed); }
 int GainStatus(GainState *s) { return atomic_load_explicit(&s->status, memory_order_relaxed); }
 void GainFree(GainState *s) { free(s); }
 
@@ -53,6 +56,8 @@ OSStatus GainRender(AudioDeviceID device, const AudioTimeStamp *now, const Audio
         else { output[f*channels] = l*g; output[f*channels+1] = r*g; }
     }
     s->current = target;
+    // Count valid buffers including digital silence. Only the render thread writes.
+    atomic_store_explicit(&s->progress, GainProgress(s) + 1u, memory_order_relaxed);
     atomic_store_explicit(&s->status, 1, memory_order_relaxed);
     return noErr;
 invalid:

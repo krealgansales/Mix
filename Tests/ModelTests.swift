@@ -1,6 +1,19 @@
 import AppKit
 @main struct Checks {
     static func main() throws {
+        var watch = StreamWatch(lastProgress:0)
+        assert(watch.healthy(0,at:2.9))
+        assert(!watch.healthy(0,at:3.1))
+        assert(watch.healthy(23,at:4))
+        assert(watch.healthy(23,at:4.7))
+        assert(!watch.healthy(23,at:5.3))
+        assert(watch.healthy(24,at:5.4))
+        let original = Route(ids:[3],device:8,level:0.4,sampleRate:48000)
+        var changed = original
+        changed.level = 0.2
+        assert(original.matches(changed))
+        changed.sampleRate = 24000
+        assert(!original.matches(changed))
         var a = Level()
         assert(a.effective == 1)
         assert(a.stepped(up:true) == 1)
