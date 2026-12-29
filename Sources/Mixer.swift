@@ -275,5 +275,13 @@ final class Mixer: ObservableObject {
             master(0)
         }
     }
+    func copyDiagnostics() {
+        let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "?"
+        let header = "Mix \(version) • Core Audio • \(outputRate) Hz"
+        router.diagnostics { counts in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(header + "\n" + counts,forType:.string)
+        }
+    }
     func stop() { stopped = true; events.stop(); timer?.invalidate(); persist(); router.shutdown() }
 }

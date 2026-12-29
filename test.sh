@@ -7,7 +7,7 @@ if [[ -d /System/Applications/Music.app ]]; then
     /usr/bin/sdef /System/Applications/Music.app | grep 'name="sound volume"' || true
 fi
 trap 'rm -rf "$tmp"' EXIT
-clang -std=c11 -O2 -Wall -Werror Sources/Render.c Tests/RenderTests.c -o "$tmp/gain"
+clang -std=c11 -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Werror Sources/Render.c Tests/RenderTests.c -o "$tmp/gain"
 "$tmp/gain"
 clang -std=c11 -O2 -c Sources/Render.c -o "$tmp/Render.o"
 swiftc -module-cache-path "${SWIFT_MODULECACHE_PATH:-$tmp/cache}" -import-objc-header Sources/Render.h Sources/{Hardware,Mixer,Localization}.swift Tests/ModelTests.swift "$tmp/Render.o" -o "$tmp/check"

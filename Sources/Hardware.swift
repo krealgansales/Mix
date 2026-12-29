@@ -186,6 +186,10 @@ final class Pipe {
     init(_ route: Route) { self.route = route }
 
     func set(_ level: Float) { if let state { GainSet(state, level) } }
+    var counts: (irregular:UInt32, gaps:UInt32) {
+        guard let state else { return (0,0) }
+        return (GainIrregular(state), GainDiscontinuities(state))
+    }
     var valid: Bool {
         guard let state else { return false }
         return watch.healthy(GainProgress(state), at: ProcessInfo.processInfo.systemUptime)
@@ -273,6 +277,26 @@ final class Router {
     private var pipes = [String: Pipe]()
     private var failed = [String: String]()
     private var previous = [String: Route]()
+    private var starts = 0, stalls = 0, stoppedIrregular = 0, stoppedGaps = 0
+    private func retire(_ key:String) {
+        guard let pipe = pipes.removeValue(forKey:key) else { return }
+        let counts = pipe.counts
+        stoppedIrregular += Int(counts.irregular)
+        stoppedGaps += Int(counts.gaps)
+        pipe.stop()
+    }
+    func diagnostics(_ report:@escaping (String) -> Void) {
+        queue.async { [self] in
+            var uneven = stoppedIrregular, gaps = stoppedGaps
+            for pipe in pipes.values {
+                let counts = pipe.counts
+                uneven += Int(counts.irregular)
+                gaps += Int(counts.gaps)
+            }
+            let result = "active=\(pipes.count) starts=\(starts) stalls=\(stalls) failures=\(failed.count) irregularBuffers=\(uneven) outputGaps=\(gaps)"
+            DispatchQueue.main.async { report(result) }
+        }
+    }
     private var attempts = [String: Int]()
     private var retryAt = [String: Double]()
     // At most one pending snapshot while Core Audio creates a new device.
@@ -309,7 +333,7 @@ final class Router {
                     attempts[key] = nil
                     retryAt[key] = nil
                 }
-                if !unchanged { pipes.removeValue(forKey:key)?.stop() }
+                if !unchanged { retire(key) }
             }
             previous = routes
             for (key, route) in routes {
@@ -319,7 +343,8 @@ final class Router {
                         p.set(route.level)
                         continue
                     }
-                    pipes.removeValue(forKey:key)?.stop()
+                    stalls += 1
+                    retire(key)
                     if attempts[key, default:0] >= 3 {
                         failed[key] = Message.stream.text
                         continue
@@ -332,7 +357,7 @@ final class Router {
                 }
                 let pipe = Pipe(route)
                 attempts[key, default:0] += 1
-                do { try pipe.start(); pipes[key] = pipe }
+                do { try pipe.start(); pipes[key] = pipe; starts += 1 }
                 catch {
                     pipe.stop()
                     let reason = (error as? AudioFailure)?.message ?? error.localizedDescription

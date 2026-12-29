@@ -167,6 +167,7 @@ struct Panel: View {
                     Button(Message.sound.text + "…") { settings("com.apple.Sound-Settings.extension") }
                     Button(Message.permission.text + "…") { settings("com.apple.preference.security?Privacy_ScreenCapture") }
                     Divider()
+                    Button { model.copyDiagnostics() } label: { Label("Core Audio",systemImage:"doc.on.doc") }
                     Button(Message.quit.text) { NSApp.terminate(nil) }.keyboardShortcut("q")
                 } label: {
                     Image(systemName:"ellipsis").font(.system(size:16,weight:.bold)).frame(width:30,height:30)
