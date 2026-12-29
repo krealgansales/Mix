@@ -38,7 +38,7 @@ enum MusicEvents {
     static func event(pid:pid_t, value:Int?) throws -> Descriptor {
         let property = Descriptor.record()
         property.setDescriptor(Descriptor(typeCode:0x70726f70),forKeyword:0x77616e74) // want: prop
-        property.setDescriptor(Descriptor(enumerated:0x70726f70),forKeyword:0x666f726d) // form: prop
+        property.setDescriptor(Descriptor(enumCode:0x70726f70),forKeyword:0x666f726d) // form: prop
         property.setDescriptor(Descriptor(typeCode:0x70566f6c),forKeyword:0x73656c64) // seld: pVol
         property.setDescriptor(Descriptor.null(),forKeyword:0x66726f6d) // from: application
         guard let specifier = property.coerce(toDescriptorType:0x6f626a20) else {
