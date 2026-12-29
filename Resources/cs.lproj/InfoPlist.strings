@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix potřebuje přístup k systémovému zvuku pro nastavení hlasitosti jednotlivých aplikací. Zvuk se zpracovává na Macu a neukládá se.";
+"NSAppleEventsUsageDescription" = "Mix potřebuje oprávnění ke čtení a úpravě hlasitosti přímo v Apple Music.";

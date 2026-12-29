@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Az appok hangerejének beállításához a Mix hozzáférést kér a rendszerhanghoz. A feldolgozás a Macen történik, a hangot nem mentjük.";
+"NSAppleEventsUsageDescription" = "A Mix engedélyt kér a hangerő közvetlen lekérdezéséhez és beállításához az Apple Musicban.";

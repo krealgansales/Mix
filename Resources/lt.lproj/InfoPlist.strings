@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Programai Mix reikia prieigos prie sistemos garso, kad būtų galima keisti kiekvienos programos garsumą. Garsas apdorojamas Mac kompiuteryje ir neišsaugomas.";
+"NSAppleEventsUsageDescription" = "Programai „Mix“ reikia leidimo skaityti ir reguliuoti garsumą tiesiogiai „Apple Music“.";

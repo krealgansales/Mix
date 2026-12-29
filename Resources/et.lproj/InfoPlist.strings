@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix vajab iga rakenduse helitugevuse reguleerimiseks juurdepääsu süsteemihelile. Heli töödeldakse Macis ja seda ei salvestata.";
+"NSAppleEventsUsageDescription" = "Mix vajab luba helitugevuse lugemiseks ja muutmiseks otse Apple Musicus.";

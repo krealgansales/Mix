@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "כדי להתאים את עוצמת הקול של כל יישום, Mix זקוק לגישה לשמע המערכת. השמע מעובד ב־Mac ואינו נשמר.";
+"NSAppleEventsUsageDescription" = "ל-Mix נדרשת הרשאה לקרוא ולשנות את עוצמת הקול ישירות ב-Apple Music.";

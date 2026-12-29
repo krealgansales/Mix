@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix ต้องเข้าถึงเสียงของระบบเพื่อปรับระดับเสียงแยกตามแอป เสียงจะประมวลผลบน Mac โดยไม่มีการบันทึก";
+"NSAppleEventsUsageDescription" = "Mix ต้องได้รับอนุญาตเพื่ออ่านและปรับระดับเสียงใน Apple Music โดยตรง";

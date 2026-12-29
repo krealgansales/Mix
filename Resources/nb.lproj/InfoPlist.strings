@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix trenger tilgang til systemlyden for å justere volumet for hver app. Lyden behandles på Macen og lagres ikke.";
+"NSAppleEventsUsageDescription" = "Mix trenger tillatelse til å lese og justere volumet direkte i Apple Music.";

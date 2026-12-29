@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "アプリごとに音量を調整するため、Mixはシステムオーディオへのアクセスを必要とします。音声はMac上で処理され、保存されません。";
+"NSAppleEventsUsageDescription" = "Mix が Apple Music の音量を直接確認・変更するには許可が必要です。";

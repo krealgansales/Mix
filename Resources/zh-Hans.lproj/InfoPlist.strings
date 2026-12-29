@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix 需要访问系统音频以单独调节每个应用的音量。音频仅在 Mac 上处理，不会保存。";
+"NSAppleEventsUsageDescription" = "Mix 需要权限才能直接读取和调整 Apple Music 的音量。";

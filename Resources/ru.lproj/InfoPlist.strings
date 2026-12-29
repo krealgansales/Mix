@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix нужен доступ к системному аудио для раздельной регулировки громкости приложений. Звук обрабатывается на Mac без сохранения записей.";
+"NSAppleEventsUsageDescription" = "Разреши Mix считывать и менять громкость прямо в Apple Music.";

@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix kërkon qasje te zëri i sistemit për të rregulluar volumin e secilit aplikacion. Zëri përpunohet në Mac pa u ruajtur.";
+"NSAppleEventsUsageDescription" = "Mix ka nevojë për leje për të lexuar dhe rregulluar volumin drejtpërdrejt në Apple Music.";

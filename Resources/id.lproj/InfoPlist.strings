@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix memerlukan akses ke audio sistem untuk mengatur volume setiap aplikasi. Audio diproses di Mac dan tidak disimpan.";
+"NSAppleEventsUsageDescription" = "Mix memerlukan izin untuk membaca dan mengatur volume langsung di Apple Music.";

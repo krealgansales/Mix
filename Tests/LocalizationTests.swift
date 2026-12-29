@@ -21,6 +21,7 @@ struct LocalizationTests {
             precondition(Set(labels.keys) == keys, lang + " has missing or extra keys")
             precondition(labels.values.allSatisfy { !$0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty })
             precondition(info[usage]?.contains("Mix") == true, "Missing permission text for " + lang)
+            precondition(info["NSAppleEventsUsageDescription"]?.contains("Apple Music") == true, lang)
             let match = Bundle.preferredLocalizations(from: available, forPreferences:[lang]).first
             precondition(match == lang, "Wrong localization for " + lang + " -> " + String(describing: match))
         }

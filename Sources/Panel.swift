@@ -94,7 +94,12 @@ struct ChannelView: View {
             VStack(spacing:1) {
                 HStack(spacing:5) {
                     Text(c.name).help(c.name).font(.system(size:13,weight:.medium)).lineLimit(1).truncationMode(.tail)
-                    if let error = model.errors[c.id] {
+                    if c.id == MusicEvents.id && model.connectingMusic {
+                        ProgressView().controlSize(.small)
+                    } else if c.id == MusicEvents.id && model.directMusic {
+                        Image(systemName:model.musicProblem == nil ? "link" : "exclamationmark.triangle.fill")
+                            .font(.system(size:11)).help("Apple Music ↔ Mix")
+                    } else if let error = model.errors[c.id] {
                         Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange).help(error)
                     } else if c.active && !silent {
                         Image(systemName:"waveform").font(.system(size:11,weight:.semibold)).foregroundStyle(.tint)
@@ -159,10 +164,16 @@ struct Panel: View {
                     if !model.busyNumbers.isEmpty {
                         Text(Message.busy.text + "  " + model.busyNumbers.map { "⌥" + String($0) }.joined(separator:" "))
                     }
+                    if model.canLinkMusic || model.directMusic {
+                        Toggle("Apple Music ↔ Mix", isOn:Binding(
+                            get:{ model.directMusic },
+                            set:{ model.setMusic($0) }))
+                            .disabled(model.connectingMusic)
+                    }
                     Button(Message.move.text) { (NSApp.delegate as? AppDelegate)?.moveRight() }
                     Divider()
                     Toggle(Message.remember.text,isOn:$model.remember)
-                    Button(Message.resetAll.text) { model.reset() }.disabled(!model.hasLevels)
+                    Button(Message.resetAll.text) { model.reset() }.disabled(!model.hasLevels || model.connectingMusic)
                     Divider()
                     Button(Message.sound.text + "…") { settings("com.apple.Sound-Settings.extension") }
                     Button(Message.permission.text + "…") { settings("com.apple.preference.security?Privacy_ScreenCapture") }
@@ -215,6 +226,15 @@ struct Panel: View {
                     }
                 }.frame(height:CGFloat(min(5,list.count))*58)
                 .scrollBounceBehavior(.basedOnSize)
+            }
+            if let code = model.musicProblem {
+                VStack(alignment:.leading,spacing:4) {
+                    Text("Apple Music · " + Message.volume.text + " (\(code))")
+                    HStack {
+                        Button("Apple Music…") { settings("com.apple.preference.security?Privacy_Automation") }
+                        Button(Message.retry.text) { model.retryMusic() }
+                    }.controlSize(.small)
+                }.padding(10).background(.orange.opacity(0.12), in:RoundedRectangle(cornerRadius:12)).padding(.top,6)
             }
             if let app = model.channels.first(where:{ model.errors[$0.id] != nil }), let error = model.errors[app.id] {
                 VStack(alignment:.leading,spacing:6) {

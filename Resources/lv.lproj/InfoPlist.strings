@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Lai regulētu katras lietotnes skaļumu, Mix ir nepieciešama piekļuve sistēmas skaņai. Skaņa tiek apstrādāta Mac datorā un netiek saglabāta.";
+"NSAppleEventsUsageDescription" = "Lietotnei Mix ir nepieciešama atļauja nolasīt un regulēt skaļumu tieši lietotnē Apple Music.";

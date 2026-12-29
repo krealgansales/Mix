@@ -101,6 +101,95 @@ final class Mixer: ObservableObject {
     }
     var hasLevels: Bool { !levels.isEmpty }
 
+    @Published private(set) var directMusic = UserDefaults.standard.bool(forKey:"directMusic")
+    @Published private(set) var connectingMusic = false
+    @Published private(set) var musicProblem:Int?
+    private var musicPID:pid_t?
+    private var musicLevel:Level?
+    private var musicBusy = false
+    private var musicPending:Int?
+    private var musicGeneration = 0
+
+    var canLinkMusic:Bool { musicPID != nil }
+    func setMusic(_ enable:Bool) {
+        guard !connectingMusic else { return }
+        musicProblem = nil
+        if enable {
+            guard musicPID != nil else { return }
+            connectingMusic = true
+            requestMusic(.connect(levels[MusicEvents.id]?.effective ?? 1))
+        } else {
+            invalidateMusic()
+            directMusic = false
+            UserDefaults.standard.set(false,forKey:"directMusic")
+            // Leave the player's own control where the user last set it.
+            if let i = channels.firstIndex(where:{ $0.id == MusicEvents.id }) {
+                channels[i].level = Level()
+            }
+            apply()
+        }
+    }
+    private func invalidateMusic() {
+        musicGeneration += 1
+        musicBusy = false
+        musicPending = nil
+        musicLevel = nil
+        musicProblem = nil
+        connectingMusic = false
+    }
+    func retryMusic() {
+        if directMusic { musicProblem = nil; requestMusic(.read) }
+        else { setMusic(true) }
+    }
+    private func requestMusic(_ command:MusicCommand) {
+        guard let pid = musicPID, !stopped else { return }
+        if musicBusy {
+            if case .write(let v) = command { musicPending = v }
+            return
+        }
+        let generation = musicGeneration
+        musicBusy = true
+        MusicEvents.queue.async { [weak self] in
+            let result = Result { try MusicEvents.run(command,pid:pid) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.stopped, generation == self.musicGeneration else { return }
+                self.musicBusy = false
+                self.connectingMusic = false
+                guard NSRunningApplication(processIdentifier:pid)?.bundleIdentifier == MusicEvents.id else {
+                    self.invalidateMusic()
+                    self.refresh()
+                    return
+                }
+                switch result {
+                case .failure(let error):
+                    self.musicPending = nil
+                    self.musicProblem = (error as NSError).code
+                    if let old = self.musicLevel, let i = self.channels.firstIndex(where:{ $0.id == MusicEvents.id }) {
+                        self.channels[i].level = old
+                    }
+                case .success(let value):
+                    if case .connect = command {
+                        self.directMusic = true
+                        self.levels[MusicEvents.id] = nil
+                        self.persist()
+                        UserDefaults.standard.set(true,forKey:"directMusic")
+                        self.apply()
+                    }
+                    var actual = self.musicLevel ?? Level(volume:0.05)
+                    actual.set(Float(value)/100)
+                    self.musicLevel = actual
+                    if let next = self.musicPending {
+                        self.musicPending = nil
+                        self.requestMusic(.write(next))
+                    } else if let i = self.channels.firstIndex(where:{ $0.id == MusicEvents.id }),
+                              self.channels[i].level != actual {
+                        self.channels[i].level = actual
+                    }
+                }
+            }
+        }
+    }
+
     init() {
         if remember, let data = UserDefaults.standard.data(forKey:"levels"),
            let old = try? JSONDecoder().decode([String:Level].self, from:data) {
@@ -110,6 +199,7 @@ final class Mixer: ObservableObject {
                 if value != Level() { levels[key] = value }
             }
         }
+        if directMusic { levels[MusicEvents.id] = nil }
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -156,10 +246,12 @@ final class Mixer: ObservableObject {
             icons[key] = icon
             return Channel(id:key, name:name.replacingOccurrences(of:".app", with:""), icon:icon, level:levels[key] ?? Level())
         }
+        var player:pid_t?
         for app in workspace.runningApplications where app.activationPolicy == .regular && !app.isTerminated {
             guard let key = app.bundleIdentifier, key != Bundle.main.bundleIdentifier,
                   key != "com.apple.finder" else { continue }
             rows[key] = row(key, app, app.bundleURL, app.localizedName)
+            if key == MusicEvents.id { player = app.processIdentifier }
         }
         let keys = Array(rows.keys)
         var liveHelpers = [String:Channel]()
@@ -189,6 +281,15 @@ final class Mixer: ObservableObject {
                 rows[key]?.include(p)
             }
         }
+        if player != musicPID { invalidateMusic(); musicPID = player }
+        if directMusic, player != nil {
+            if musicBusy, let editing = channels.first(where:{ $0.id == MusicEvents.id }) {
+                rows[MusicEvents.id]?.level = editing.level
+            } else if let musicLevel {
+                rows[MusicEvents.id]?.level = musicLevel
+            }
+            if musicProblem == nil && (self.visible || quickVisible || musicLevel == nil) { requestMusic(.read) }
+        }
         sticky = liveHelpers
         if snapshot != nil {
             for id in levels.keys where id.hasPrefix("pid-") && rows[id] == nil { levels[id] = nil }
@@ -212,6 +313,7 @@ final class Mixer: ObservableObject {
     func apply(retry: Bool = false) {
         var routes = [String:Route]()
         for c in channels {
+            if directMusic && c.id == MusicEvents.id { continue }
             guard var route = c.route(devices.id) else { continue }
             route.sampleRate = outputRate
             routes[c.id] = route
@@ -233,18 +335,29 @@ final class Mixer: ObservableObject {
 
     func edit(_ id: String, _ value: Float? = nil) {
         guard let i = channels.firstIndex(where:{ $0.id == id }) else { return }
+        if id == MusicEvents.id && connectingMusic { return }
         var level = channels[i].level
         if let value { level.set(value) } else { level.toggle() }
         guard channels[i].level != level else { return }
+        if id == MusicEvents.id && directMusic {
+            guard musicLevel != nil, musicProblem == nil, musicPID != nil else { return }
+            channels[i].level = level
+            requestMusic(.write(Int((level.effective * 100).rounded())))
+            return
+        }
         channels[i].level = level
         levels[id] = level == Level() ? nil : level
         if dragging == nil { persist() }
         apply()
     }
     func reset() {
+        guard !connectingMusic else { return }
         levels.removeAll()
         persist()
-        for i in channels.indices { channels[i].level = Level() }
+        for i in channels.indices {
+            if directMusic && channels[i].id == MusicEvents.id { continue }
+            channels[i].level = Level()
+        }
         apply()
     }
     func track(_ id: String?) {
@@ -277,7 +390,7 @@ final class Mixer: ObservableObject {
     }
     func copyDiagnostics() {
         let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "?"
-        let header = "Mix \(version) • Core Audio • \(outputRate) Hz"
+        let header = "Mix \(version) • Core Audio • \(outputRate) Hz • directMusic=\(directMusic)"
         router.diagnostics { counts in
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(header + "\n" + counts,forType:.string)

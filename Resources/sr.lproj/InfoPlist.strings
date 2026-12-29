@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix користи системски звук за подешавање јачине звука сваке апликације. Звук се обрађује на Mac рачунару и не чува се.";
+"NSAppleEventsUsageDescription" = "Апликацији Mix је потребна дозвола да очита и мења јачину звука директно у Apple Music.";

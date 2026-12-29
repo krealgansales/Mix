@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "ہر ایپ کی آواز بدلنے کے لیے Mix کو سسٹم آڈیو تک رسائی درکار ہے۔ آڈیو آپ کے Mac پر پروسیس ہوتا ہے اور محفوظ نہیں ہوتا۔";
+"NSAppleEventsUsageDescription" = "Mix کو براہ راست Apple Music میں آواز کی سطح دیکھنے اور بدلنے کے لیے اجازت درکار ہے۔";

@@ -2,6 +2,17 @@ import AppKit
 import CoreAudio
 @main struct Checks {
     static func main() throws {
+        assert(MusicCommand.connect(0.5).target(current:80) == 40)
+        assert(MusicCommand.connect(0.5).target(current:0) == 0)
+        assert(MusicCommand.connect(1).target(current:28) == 28)
+        assert(MusicCommand.write(120).target(current:42) == 100)
+        assert(MusicCommand.read.target(current:66) == 66)
+        let get = try MusicEvents.event(pid:getpid(),value:nil)
+        let set = try MusicEvents.event(pid:getpid(),value:50)
+        assert(get.eventID == 0x67657464 && set.eventID == 0x73657464)
+        assert(set.paramDescriptor(forKeyword:0x64617461)?.int32Value == 50)
+        assert(get.paramDescriptor(forKeyword:0x2d2d2d2d)?.descriptorType == 0x6f626a20)
+        print("PASS: Music event construction, source transfer and volume limits (no events sent)")
         var watch = StreamWatch(lastProgress:0)
         assert(watch.healthy(0,at:2.9))
         assert(!watch.healthy(0,at:3.1))

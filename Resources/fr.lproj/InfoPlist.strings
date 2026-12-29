@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix a besoin d’accéder à l’audio du système pour régler le volume de chaque app. Le son est traité sur votre Mac sans être enregistré.";
+"NSAppleEventsUsageDescription" = "Mix a besoin de votre autorisation pour lire et régler le volume directement dans Apple Music.";

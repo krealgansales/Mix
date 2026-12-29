@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix hər tətbiqin səs səviyyəsini tənzimləmək üçün sistem səsinə giriş tələb edir. Səs Mac-da emal olunur və saxlanmır.";
+"NSAppleEventsUsageDescription" = "Mix tətbiqinə səs səviyyəsini birbaşa Apple Music-də oxumaq və dəyişmək üçün icazə lazımdır.";

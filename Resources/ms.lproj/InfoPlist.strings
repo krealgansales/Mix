@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Mix memerlukan akses kepada audio sistem untuk melaraskan kelantangan setiap aplikasi. Audio diproses pada Mac dan tidak disimpan.";
+"NSAppleEventsUsageDescription" = "Mix memerlukan kebenaran untuk membaca dan melaraskan kelantangan terus dalam Apple Music.";

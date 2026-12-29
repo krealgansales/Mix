@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "თითოეული აპის ხმის დასარეგულირებლად Mix-ს სისტემის ხმაზე წვდომა სჭირდება. ხმა მუშავდება Mac-ზე და არ ინახება.";
+"NSAppleEventsUsageDescription" = "Mix-ს სჭირდება ნებართვა Apple Music-ში ხმის დონის პირდაპირ წასაკითხად და შესაცვლელად.";
