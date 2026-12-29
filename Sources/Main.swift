@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let button = item?.button, !pop.isShown else { return }
         model.refresh()
         model.visible = true
+        model.syncMusic()
         NSApp.activate()
         pop.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
         pop.contentViewController?.view.window?.makeKey()

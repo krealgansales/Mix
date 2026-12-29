@@ -84,6 +84,22 @@ final class Mixer: ObservableObject {
     private var refreshCount = 0
     private var pending = false
     private var stopped = false
+    // Hardware-key changes update only the master readout and its restore level.
+    // They never touch playback discovery or route reconciliation.
+    private lazy var volumeEvents = AudioEvents { [weak self] in
+        guard let self, !self.stopped, self.dragging != "master" else { return }
+        let id = self.devices.id
+        guard id != 0, id == HAL.device else { return }
+        var snapshot = self.devices
+        if let key = snapshot.volumeKey, let v = HAL.read(id,key,Float(0),output), v.isFinite {
+            snapshot.volume = min(1,max(0,v))
+            self.masters.record(snapshot.volume,for:snapshot.uid)
+        }
+        if snapshot.muted != nil, let mute = HAL.read(id,kAudioDevicePropertyMute,UInt32(0),output) {
+            snapshot.muted = mute != 0
+        }
+        if self.devices != snapshot { self.devices = snapshot }
+    }
     private lazy var events = AudioEvents { [weak self] in
         guard let self, !self.pending, !self.stopped else { return }
         self.pending = true
@@ -111,11 +127,17 @@ final class Mixer: ObservableObject {
     private var musicGeneration = 0
 
     var canLinkMusic:Bool { musicPID != nil }
+    func syncMusic() {
+        if directMusic && musicProblem == nil { requestMusic(.read) }
+    }
     func setMusic(_ enable:Bool) {
         guard !connectingMusic else { return }
         musicProblem = nil
         if enable {
-            guard musicPID != nil else { return }
+            guard let pid = musicPID, NSRunningApplication(processIdentifier:pid)?.bundleIdentifier == MusicEvents.id else {
+                refresh()
+                return
+            }
             connectingMusic = true
             requestMusic(.connect(levels[MusicEvents.id]?.effective ?? 1))
         } else {
@@ -143,6 +165,10 @@ final class Mixer: ObservableObject {
     }
     private func requestMusic(_ command:MusicCommand) {
         guard let pid = musicPID, !stopped else { return }
+        guard NSRunningApplication(processIdentifier:pid)?.bundleIdentifier == MusicEvents.id else {
+            invalidateMusic()
+            return
+        }
         if musicBusy {
             if case .write(let v) = command { musicPending = v }
             return
@@ -234,6 +260,7 @@ final class Mixer: ObservableObject {
         outputRate = RouteContinuity.rate(rate, previous:outputRate, sameDevice:devices.id == current.id)
         masters.record(current.volume, for:current.uid)
         if devices != current { devices = current }
+        volumeEvents.observeVolume(current)
         let snapshot = HAL.readIDs(system, kAudioHardwarePropertyProcessObjectList)
         clients = snapshot.map { Set($0) }
         events.observe(snapshot ?? [],outputDevice:current.id)
@@ -396,5 +423,5 @@ final class Mixer: ObservableObject {
             NSPasteboard.general.setString(header + "\n" + counts,forType:.string)
         }
     }
-    func stop() { stopped = true; events.stop(); timer?.invalidate(); persist(); router.shutdown() }
+    func stop() { stopped = true; volumeEvents.stop(); events.stop(); timer?.invalidate(); persist(); router.shutdown() }
 }

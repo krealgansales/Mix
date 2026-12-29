@@ -14,6 +14,21 @@ enum MusicCommand: Equatable {
         case .write(let v): return min(100,max(0,v))
         }
     }
+
+    // A denied read must leave the existing tap and player untouched. Once a
+    // write is acknowledged, don't depend on another read to release the tap.
+    func execute(read:() throws -> Int, write:(Int) throws -> Void) throws -> Int {
+        if case .write = self {
+            let value = target(current:0)
+            try write(value)
+            return value
+        }
+        let current = try read()
+        guard (0...100).contains(current) else { throw NSError(domain:"Mix.Music",code:-1700) }
+        let value = target(current:current)
+        if current != value { try write(value) }
+        return value
+    }
 }
 
 enum MusicEvents {
@@ -49,15 +64,6 @@ enum MusicEvents {
         return Int(number.int32Value)
     }
     static func run(_ command:MusicCommand, pid:pid_t) throws -> Int {
-        if case .write = command {
-            let value = command.target(current:0)
-            _ = try send(pid,value:value)
-            return value
-        }
-        let before = try read(pid)
-        let after = command.target(current:before)
-        if before == after { return before }
-        _ = try send(pid,value:after)
-        return try read(pid)
+        try command.execute(read:{ try read(pid) },write:{ _ = try send(pid,value:$0) })
     }
 }

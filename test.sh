@@ -4,7 +4,8 @@ cd "$(dirname "$0")"
 tmp="$(mktemp -d)"
 # Check the installed Music dictionary without launching the player.
 if [[ -d /System/Applications/Music.app ]]; then
-    /usr/bin/sdef /System/Applications/Music.app | grep 'name="sound volume"' || true
+    /usr/bin/sdef /System/Applications/Music.app > "$tmp/Music.sdef"
+    grep 'name="sound volume" code="pVol"' "$tmp/Music.sdef"
 fi
 trap 'rm -rf "$tmp"' EXIT
 clang -std=c11 -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Werror Sources/Render.c Tests/RenderTests.c -o "$tmp/gain"

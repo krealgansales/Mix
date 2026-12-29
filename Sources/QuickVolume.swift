@@ -107,6 +107,7 @@ final class QuickVolume: NSObject, NSWindowDelegate {
             panel = window
             mixer = model
             model.quickVisible = true
+            model.syncMusic()
         }
         guard let panel else { return }
         guard order.indices.contains(index) else {

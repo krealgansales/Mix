@@ -388,7 +388,8 @@ final class AudioEvents {
     private struct Key: Hashable {
         let object: ID
         let selector: UInt32
-        var address: AudioObjectPropertyAddress { HAL.address(selector) }
+        var scope: UInt32 = global
+        var address: AudioObjectPropertyAddress { HAL.address(selector,scope) }
     }
     private var registered = Set<Key>()
     private let block: AudioObjectPropertyListenerBlock
@@ -408,6 +409,16 @@ final class AudioEvents {
         }
         for client in clients {
             next.insert(Key(object:client,selector:kAudioProcessPropertyIsRunningOutput))
+        }
+        reconcile(next)
+    }
+    func observeVolume(_ speaker:Speaker) {
+        var next = Set<Key>()
+        if let key = speaker.volumeKey {
+            next.insert(Key(object:speaker.id,selector:key,scope:output))
+        }
+        if speaker.muted != nil {
+            next.insert(Key(object:speaker.id,selector:kAudioDevicePropertyMute,scope:output))
         }
         reconcile(next)
     }
