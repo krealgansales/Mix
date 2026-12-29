@@ -1,0 +1,25 @@
+name: Test Mix audio recovery
+on:
+  push:
+    branches: [fix/audio-recovery]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash test.sh
+      - run: bash build.sh
+      - run: |
+          ditto -c -k --norsrc --noextattr --keepParent build/Mix.app Mix-audio-test.zip
+          unzip -tq Mix-audio-test.zip
+          shasum -a 256 Mix-audio-test.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mix-audio-test
+          path: Mix-audio-test.zip
+          retention-days: 7
